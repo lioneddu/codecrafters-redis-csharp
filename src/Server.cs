@@ -61,7 +61,7 @@ static string _SetValue(Dictionary<string, string> store, string[] args)
 {
     try
     {
-        store[args[4]] = args[5];
+        store[args[4]] = args[6];
     }
     catch
     {
