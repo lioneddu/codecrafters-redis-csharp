@@ -24,9 +24,26 @@ void HandleClient(Socket client)
     while (true)
     {
         int bytesRead = client.Receive(buffer);
-        Console.WriteLine(bytesRead);
-
         if (bytesRead == 0) break; // Client disconnected
-        client.Send(Encoding.UTF8.GetBytes("+PONG\r\n"));
+
+        string request = Encoding.UTF8.GetString(buffer, 0, bytesRead);
+
+        Console.WriteLine($"Request :{request}");
+
+        string[] args =
+            [..request.Split("\r\n", StringSplitOptions.RemoveEmptyEntries |
+                                     StringSplitOptions.TrimEntries)];
+
+        string command = args[2];
+        string response =
+            command switch
+            {
+                "PING" => "+PONG\r\n",
+                "ECHO" => $"${args[4].Length}\r\n{args[4]}\r\n",
+                _ => "-ERR unknown command\r\n"
+            };
+
+        Console.WriteLine($"Response {response}");
+        client.Send(Encoding.UTF8.GetBytes(response));
     }
 }
