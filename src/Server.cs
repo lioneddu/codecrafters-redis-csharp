@@ -20,8 +20,11 @@ while (true)
 
 void HandleClient(Socket client)
 {
-    if (client.Receive(new byte[1024]) > 0)
+    byte[] buffer = new byte[1024];
+    while (true)
     {
+        int bytesRead = client.Receive(buffer);
+        if (bytesRead == 0) break; // Client disconnected
         client.Send(Encoding.UTF8.GetBytes("+PONG\r\n"));
     }
 }
