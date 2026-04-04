@@ -64,7 +64,7 @@ static string _SetValue(Dictionary<string, string> store, string[] args)
         store[args[4]] = args[6];
         if(args.Length > 7 && (args[7].ToUpper() is "EX" or "PX"))
         {
-            int delay = int.Parse(args[8]);
+            int delay = int.Parse(args[9]);
             delay = args[7].ToUpper() is "EX" ? delay * 1000 : delay;
             Task.Delay(delay).ContinueWith(_ => store.Remove(args[4]));
         }
