@@ -24,6 +24,8 @@ void HandleClient(Socket client)
     while (true)
     {
         int bytesRead = client.Receive(buffer);
+        Console.WriteLine(bytesRead);
+
         if (bytesRead == 0) break; // Client disconnected
         client.Send(Encoding.UTF8.GetBytes("+PONG\r\n"));
     }
