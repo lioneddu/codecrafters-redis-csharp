@@ -66,7 +66,11 @@ static string _SetValue(Dictionary<string, string> store, string[] args)
         {
             int delay = int.Parse(args[9]);
             delay = args[7].ToUpper() is "EX" ? delay * 1000 : delay;
-            Task.Delay(delay).ContinueWith(_ => store.Remove(args[4]));
+            Console.WriteLine(delay);
+            Task.Delay(delay).ContinueWith(_ => {
+                store.Remove(args[4]);
+                Console.WriteLine("Removed: " + args[4]);
+            });
         }
     }
     catch
