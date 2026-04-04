@@ -56,7 +56,7 @@ static string _GetValue(Dictionary<string, (string, DateTime)> store, string[] a
 {
     if(store.TryGetValue(args[4], out (string, DateTime) value))
     {
-        if(value.Item2 > DateTime.Now && value.Item2 < DateTime.MaxValue)
+        if(DateTime.Now > value.Item2 && value.Item2 < DateTime.MaxValue)
         {
             store.Remove(args[4]);
         }
