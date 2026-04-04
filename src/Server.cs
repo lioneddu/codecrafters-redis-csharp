@@ -21,7 +21,7 @@ while (true)
 void HandleClient(Socket client)
 {
     byte[] buffer = new byte[1024];
-    Dictionary<string, string> store = new Dictionary<string, string>();
+    Dictionary<string, (string, DateTime)> store = new Dictionary<string, (string, DateTime)>();
 
     while (true)
     {
@@ -52,27 +52,40 @@ void HandleClient(Socket client)
     }
 }
 
-static string _GetValue(Dictionary<string, string> store, string[] args)
+static string _GetValue(Dictionary<string, (string, DateTime)> store, string[] args)
 {
-    return store.TryGetValue(args[4], out string value) ? $"${value.Length}\r\n{value}\r\n" : "$-1\r\n";
+    if(store.TryGetValue(args[4], out (string, DateTime) value))
+    {
+        if(value.Item2 > DateTime.Now && value.Item2 < DateTime.MaxValue)
+        {
+            store.Remove(args[4]);
+        }
+        else
+        {
+            return $"${value.Item1.Length}\r\n{value.Item1}\r\n";
+        }
+    } 
+
+    return "$-1\r\n";
 }
 
-static string _SetValue(Dictionary<string, string> store, string[] args)
+static string _SetValue(Dictionary<string, (string, DateTime)> store, string[] args)
 {
     try
     {
-        store[args[4]] = args[6];
-        if(args.Length > 8 && (args[8].ToUpper() is "EX" or "PX"))
+
+        if (args.Length > 8 && (args[8].ToUpper() is "EX" or "PX"))
         {
             int delay = int.Parse(args[10]);
             Console.WriteLine("delay: " + args[10]);
             delay = args[8].ToUpper() is "EX" ? delay * 1000 : delay;
             Console.WriteLine(delay);
-            Task.Delay(delay).ContinueWith(_ => {
-                store.Remove(args[4]);
-                Console.WriteLine("Removed: " + args[4]);
-            });
+            store[args[4]] = (args[6], DateTime.Now.AddMilliseconds(delay));
         }
+        else
+        {
+            store[args[4]] = (args[6], DateTime.MaxValue);
+        }        
     }
     catch
     {
