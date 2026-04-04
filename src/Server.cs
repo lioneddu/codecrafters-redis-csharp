@@ -9,4 +9,8 @@ Console.WriteLine("Logs from your program will appear here!");
 TcpListener server = new TcpListener(IPAddress.Any, 6379);
 server.Start();
 Socket client = server.AcceptSocket();
-client.Send(Encoding.UTF8.GetBytes("+PONG\r\n"));
+while (true)
+{
+    if (client.Receive(new byte[1024]) > 0)
+        client.Send(Encoding.UTF8.GetBytes("+PONG\r\n"));
+}
