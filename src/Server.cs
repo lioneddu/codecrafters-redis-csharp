@@ -15,12 +15,14 @@ while (true)
     Socket client = server.AcceptSocket();
     Task.Run(() => HandleClient(client));
 
-        
+
 }
 
 void HandleClient(Socket client)
 {
     byte[] buffer = new byte[1024];
+    Dictionary<string, string> store = new Dictionary<string, string>();
+
     while (true)
     {
         int bytesRead = client.Receive(buffer);
@@ -40,10 +42,31 @@ void HandleClient(Socket client)
             {
                 "PING" => "+PONG\r\n",
                 "ECHO" => $"${args[4].Length}\r\n{args[4]}\r\n",
+                "GET" => _GetValue(store, args),
+                "SET" => _SetValue(store, args),
                 _ => "-ERR unknown command\r\n"
             };
 
         Console.WriteLine($"Response {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
     }
+}
+
+static string _GetValue(Dictionary<string, string> store, string[] args)
+{
+    return store.TryGetValue(args[4], out string value) ? $"${value.Length}\r\n{value}\r\n" : "$-1\r\n";
+}
+
+static string _SetValue(Dictionary<string, string> store, string[] args)
+{
+    try
+    {
+        store[args[4]] = args[5];
+    }
+    catch
+    {
+        Console.WriteLine("Error setting value");
+    }
+
+    return "+OK\r\n";
 }
