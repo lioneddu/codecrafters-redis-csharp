@@ -47,6 +47,7 @@ void HandleClient(Socket client)
                 "RPUSH" => _PushValue(listStore, args),
                 "LPUSH" => _PushHeadValue(listStore, args),
                 "LRANGE" => _GetRange(listStore, args),
+                "LLEN" => listStore.ContainsKey(args[4]) ? $":{listStore[args[4]].Count}\r\n" : ":0\r\n",
                 "SET" => _SetValue(store, args),
                 _ => "-ERR unknown command\r\n"
             };
