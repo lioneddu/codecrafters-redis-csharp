@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -45,7 +44,7 @@ void HandleClient(Socket client)
                 "PING" => "+PONG\r\n",
                 "ECHO" => $"${args[4].Length}\r\n{args[4]}\r\n",
                 "GET" => _GetValue(store, args),
-                "RPUSH" => _PushValue(listStore,args),
+                "RPUSH" => _PushValue(listStore, args),
                 "LRANGE" => _GetRange(listStore, args),
                 "SET" => _SetValue(store, args),
                 _ => "-ERR unknown command\r\n"
@@ -66,8 +65,31 @@ string _GetRange(Dictionary<string, List<string>> listStore, string[] args)
 
     int listLength = isValidList ? listStore[listName].Count : 0;
 
-    startIndex = startIndex < 0 ? startIndex + listLength : startIndex;
-    stopIndex = stopIndex < 0 ? stopIndex + listLength : stopIndex;
+    if (startIndex < 0)
+    {
+        if (Math.Abs(startIndex) > listLength)
+        {
+            startIndex = 0;
+        }
+        else
+        {
+            startIndex = startIndex + listLength;
+        }
+
+    }
+
+    if (stopIndex < 0)
+    {
+        if (Math.Abs(stopIndex) > listLength)
+        {
+            stopIndex = 0;
+        }
+        else
+        {
+            stopIndex = stopIndex + listLength;
+        }
+
+    }
 
     bool isInvalidStartIndex = (isValidList && (startIndex < 0 || startIndex >= listLength || startIndex > stopIndex));
 
@@ -86,12 +108,12 @@ string _PushValue(Dictionary<string, List<string>> listStore, string[] args)
 {
     string listName = args[4];
 
-    if(!listStore.ContainsKey(listName))
+    if (!listStore.ContainsKey(listName))
     {
         listStore[listName] = new List<string>();
     }
 
-    for(int i= 0; i < args.Length - 5; i+=2)
+    for (int i = 0; i < args.Length - 5; i += 2)
     {
         listStore[listName].Add(args[6 + i]);
     }
@@ -100,9 +122,9 @@ string _PushValue(Dictionary<string, List<string>> listStore, string[] args)
 
 static string _GetValue(Dictionary<string, (string, DateTime)> store, string[] args)
 {
-    if(store.TryGetValue(args[4], out (string, DateTime) value))
+    if (store.TryGetValue(args[4], out (string, DateTime) value))
     {
-        if(DateTime.Now > value.Item2 && value.Item2 < DateTime.MaxValue)
+        if (DateTime.Now > value.Item2 && value.Item2 < DateTime.MaxValue)
         {
             store.Remove(args[4]);
         }
@@ -110,7 +132,7 @@ static string _GetValue(Dictionary<string, (string, DateTime)> store, string[] a
         {
             return $"${value.Item1.Length}\r\n{value.Item1}\r\n";
         }
-    } 
+    }
 
     return "$-1\r\n";
 }
@@ -131,7 +153,7 @@ static string _SetValue(Dictionary<string, (string, DateTime)> store, string[] a
         else
         {
             store[args[4]] = (args[6], DateTime.MaxValue);
-        }        
+        }
     }
     catch
     {
