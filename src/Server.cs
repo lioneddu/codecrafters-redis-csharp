@@ -66,7 +66,7 @@ string _GetRange(Dictionary<string, List<string>> listStore, string[] args)
     bool isValidList = listStore.ContainsKey(listName);
     Console.WriteLine($"isValidList {isValidList}");
     int listLength = isValidList ? listStore[listName].Count : 0;
-    bool isInvalidStartIndex = (isValidList && (startIndex < 0 || startIndex >= listLength || startIndex > stopIndex));
+    bool isInvalidStartIndex = startIndex < 0 || startIndex >= listLength || startIndex > stopIndex;
 
     stopIndex = (isValidList && stopIndex >= listLength) ? listLength : stopIndex;
 
