@@ -185,12 +185,12 @@ static string _SetValue(Dictionary<string, (string, DateTime)> store, string[] a
 static string _PopValue(Dictionary<string, List<string>> listStore, string[] args)
 {
     bool isValidList = listStore.ContainsKey(args[4]) && listStore[args[4]].Count > 0;
-
+    int elementCount = args.Length > 5 ? int.Parse(args[6]) : 1;
     if (isValidList)
     {
-        string item = listStore[args[4]][0];
-        listStore[args[4]].RemoveAt(0);
-        return $"${item.Length}\r\n{item}\r\n";
+        string[] items = listStore[args[4]].Take(elementCount).ToArray();
+        listStore[args[4]].RemoveRange(0, elementCount);
+        return string.Join("", items.Select(item => $"${item.Length}\r\n{item}\r\n"));
     }
 
     return "$-1\r\n";
