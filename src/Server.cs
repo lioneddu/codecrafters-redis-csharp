@@ -63,7 +63,10 @@ string _PushValue(Dictionary<string, List<string>> listStore, string[] args)
         listStore[listName] = new List<string>();
     }
 
-    listStore[listName].Add(args[6]);
+    for(int i= 0; i < args.Length - 5; i++)
+    {
+        listStore[listName].Add(args[6 + i]);
+    }
     return $":{listStore[listName].Count}\r\n";
 }
 
