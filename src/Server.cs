@@ -70,7 +70,7 @@ string _GetRange(Dictionary<string, List<string>> listStore, string[] args)
 
     if (!isValidList || !isInvalidStartIndex)
     {
-        return $"{new string[1]}\r\n";
+        return $"*{new string[1].Length}\r\n";
     }
 
     string[] listValues = listStore[listName].Skip(startIndex).Take(stopIndex - startIndex + 1).ToArray();
