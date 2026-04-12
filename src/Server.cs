@@ -190,7 +190,7 @@ static string _PopValue(Dictionary<string, List<string>> listStore, string[] arg
     {
         string[] items = listStore[args[4]].Take(elementCount).ToArray();
         listStore[args[4]].RemoveRange(0, elementCount);
-        return string.Join("", items.Select(item => $"${item.Length}\r\n{item}\r\n"));
+        return $"*{items.Length}\r\n" + string.Join("", items.Select(v => $"${v.Length}\r\n{v}\r\n"));
     }
 
     return "$-1\r\n";
