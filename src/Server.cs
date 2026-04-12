@@ -48,6 +48,7 @@ void HandleClient(Socket client)
                 "LPUSH" => _PushHeadValue(listStore, args),
                 "LRANGE" => _GetRange(listStore, args),
                 "LLEN" => listStore.ContainsKey(args[4]) ? $":{listStore[args[4]].Count}\r\n" : ":0\r\n",
+                "LPOP" => _PopValue(listStore, args),
                 "SET" => _SetValue(store, args),
                 _ => "-ERR unknown command\r\n"
             };
@@ -179,4 +180,18 @@ static string _SetValue(Dictionary<string, (string, DateTime)> store, string[] a
     }
 
     return "+OK\r\n";
+}
+
+static string _PopValue(Dictionary<string, List<string>> listStore, string[] args)
+{
+    bool isValidList = listStore.ContainsKey(args[4]) && listStore[args[4]].Count > 0;
+
+    if (isValidList)
+    {
+        string item = listStore[args[4]][0];
+        listStore[args[4]].RemoveAt(0);
+        return $"${item.Length}\r\n{item}\r\n";
+    }
+
+    return "$-1\r\n";
 }
