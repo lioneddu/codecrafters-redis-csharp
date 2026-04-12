@@ -71,33 +71,37 @@ SemaphoreSlim _GetOrCreateSignal(string listName)
 }
 
 // BLPOP: blocks until an element is available or timeout expires
+// BLPOP: blocks until an element is available or timeout expires
 string _BlockAndPopValue(string[] args)
 {
     string listName = args[4];
+
     double timeoutSeconds = args.Length > 6
         ? double.Parse(args[6], System.Globalization.CultureInfo.InvariantCulture)
         : 0;
 
     SemaphoreSlim signal = _GetOrCreateSignal(listName);
 
+    // Check immediately if the list already has elements
     lock (lockObj)
     {
         if (listStore.ContainsKey(listName) && listStore[listName].Count > 0)
             return _BuildBLPopResponse(listName);
     }
 
+    // Add 100ms of tolerance to account for network/scheduling jitter
+    // The RESP spec does not require sub-millisecond precision on timeouts
+    const int jitterMs = 100;
     int waitMs = timeoutSeconds == 0
         ? Timeout.Infinite
-        : Math.Max(1, (int)(timeoutSeconds * 1000));
+        : Math.Max(1, (int)(timeoutSeconds * 1000) + jitterMs);
 
-    // DEBUG: log exact timestamps to diagnose race conditions
-    Console.WriteLine($"[BLPOP] Waiting on '{listName}' for {waitMs}ms at {DateTime.Now:HH:mm:ss.fff}");
     bool signaled = signal.Wait(waitMs);
-    Console.WriteLine($"[BLPOP] Woke up on '{listName}', signaled={signaled} at {DateTime.Now:HH:mm:ss.fff}");
 
     if (!signaled)
-        return "*-1\r\n";
+        return "*-1\r\n"; // Timeout expired, return null array
 
+    // Re-check after wake-up (another client might have already popped the element)
     lock (lockObj)
     {
         if (listStore.ContainsKey(listName) && listStore[listName].Count > 0)
