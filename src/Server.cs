@@ -22,6 +22,7 @@ void HandleClient(Socket client)
 {
     byte[] buffer = new byte[1024];
     Dictionary<string, (string, DateTime)> store = new Dictionary<string, (string, DateTime)>();
+    Dictionary<string, List<string>> listStore = new Dictionary<string, List<string>>();
 
     while (true)
     {
@@ -43,6 +44,7 @@ void HandleClient(Socket client)
                 "PING" => "+PONG\r\n",
                 "ECHO" => $"${args[4].Length}\r\n{args[4]}\r\n",
                 "GET" => _GetValue(store, args),
+                "RPUSH" => _PushValue(listStore,args),
                 "SET" => _SetValue(store, args),
                 _ => "-ERR unknown command\r\n"
             };
@@ -50,6 +52,19 @@ void HandleClient(Socket client)
         Console.WriteLine($"Response {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
     }
+}
+
+string _PushValue(Dictionary<string, List<string>> listStore, string[] args)
+{
+    string listName = args[4];
+
+    if(!listStore.ContainsKey(listName))
+    {
+        listStore[listName] = new List<string>();
+    }
+
+    listStore[listName].Add(args[6]);
+    return $":{listStore[listName].Count}\r\n";
 }
 
 static string _GetValue(Dictionary<string, (string, DateTime)> store, string[] args)
