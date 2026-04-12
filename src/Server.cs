@@ -45,6 +45,7 @@ void HandleClient(Socket client)
                 "ECHO" => $"${args[4].Length}\r\n{args[4]}\r\n",
                 "GET" => _GetValue(store, args),
                 "RPUSH" => _PushValue(listStore, args),
+                "LPUSH" => _PushHeadValue(listStore, args),
                 "LRANGE" => _GetRange(listStore, args),
                 "SET" => _SetValue(store, args),
                 _ => "-ERR unknown command\r\n"
@@ -53,6 +54,22 @@ void HandleClient(Socket client)
         Console.WriteLine($"Response {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
     }
+}
+
+string _PushHeadValue(Dictionary<string, List<string>> listStore, string[] args)
+{
+    string listName = args[4];
+
+    if (!listStore.ContainsKey(listName))
+    {
+        listStore[listName] = new List<string>();
+    }
+
+    for (int i = 0; i < args.Length - 5; i += 2)
+    {
+        listStore[listName].Prepend(args[6 + i]);
+    }
+    return $":{listStore[listName].Count}\r\n";
 }
 
 string _GetRange(Dictionary<string, List<string>> listStore, string[] args)
