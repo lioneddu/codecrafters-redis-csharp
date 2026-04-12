@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -45,6 +46,7 @@ void HandleClient(Socket client)
                 "ECHO" => $"${args[4].Length}\r\n{args[4]}\r\n",
                 "GET" => _GetValue(store, args),
                 "RPUSH" => _PushValue(listStore,args),
+                "LRANGE" => _GetRange(listStore, args),
                 "SET" => _SetValue(store, args),
                 _ => "-ERR unknown command\r\n"
             };
@@ -52,6 +54,27 @@ void HandleClient(Socket client)
         Console.WriteLine($"Response {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
     }
+}
+
+string _GetRange(Dictionary<string, List<string>> listStore, string[] args)
+{
+    string listName = args[4];
+    int startIndex = args.Length > 6 ? int.Parse(args[6]) : 0;
+    int stopIndex = args.Length > 8 ? int.Parse(args[8]) : -1;
+
+    bool isValidList = listStore.ContainsKey(listName);
+    int listLength = isValidList ? listStore[listName].Count : 0;
+    bool isInvalidStartIndex = (isValidList && (startIndex < 0 || startIndex >= listLength || startIndex > stopIndex));
+
+    stopIndex = (isValidList && stopIndex >= listLength) ? listLength : stopIndex;
+
+    if (!isValidList || !isInvalidStartIndex)
+    {
+        return $":{new string[1]}\r\n";
+    }
+
+    string[] listValues = listStore[listName].Skip(startIndex).Take(stopIndex - startIndex + 1).ToArray();
+    return string.Join("\r\n", listValues.Select(v => $"${v.Length}\r\n{v}")) + "\r\n";
 }
 
 string _PushValue(Dictionary<string, List<string>> listStore, string[] args)
