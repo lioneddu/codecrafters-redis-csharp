@@ -74,7 +74,9 @@ SemaphoreSlim _GetOrCreateSignal(string listName)
 string _BlockAndPopValue(string[] args)
 {
     string listName = args[4];
-    double timeoutSeconds = args.Length > 6 ? double.Parse(args[6]) : 0;
+    double timeoutSeconds = args.Length > 6
+    ? double.Parse(args[6], System.Globalization.CultureInfo.InvariantCulture)
+    : 0;
 
     SemaphoreSlim signal = _GetOrCreateSignal(listName);
 
@@ -85,8 +87,10 @@ string _BlockAndPopValue(string[] args)
             return _BuildBLPopResponse(listName);
     }
 
-    // Wait: timeout=0 means wait forever
-    int waitMs = timeoutSeconds == 0 ? Timeout.Infinite : (int)(timeoutSeconds * 1000);
+    // timeout=0 means wait forever; otherwise convert to milliseconds (minimum 1ms)
+    int waitMs = timeoutSeconds == 0
+        ? Timeout.Infinite
+        : Math.Max(1, (int)(timeoutSeconds * 1000));
     bool signaled = signal.Wait(waitMs);
 
     if (!signaled)
