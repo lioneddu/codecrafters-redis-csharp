@@ -59,8 +59,8 @@ void HandleClient(Socket client)
 string _GetRange(Dictionary<string, List<string>> listStore, string[] args)
 {
     string listName = args[4];
-    int startIndex = args.Length > 6 ? int.Parse(args[6]) : 0;
-    int stopIndex = args.Length > 8 ? int.Parse(args[8]) : -1;
+    int startIndex = args.Length > 5 ? int.Parse(args[6]) : 0;
+    int stopIndex = args.Length > 7 ? int.Parse(args[8]) : -1;
 
     bool isValidList = listStore.ContainsKey(listName);
     int listLength = isValidList ? listStore[listName].Count : 0;
