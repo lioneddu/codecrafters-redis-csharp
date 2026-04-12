@@ -68,6 +68,7 @@ string _PushHeadValue(Dictionary<string, List<string>> listStore, string[] args)
     for (int i = 0; i < args.Length - 5; i += 2)
     {
         listStore[listName].Prepend(args[6 + i]);
+        Console.WriteLine($"Response {listStore[listName]}");
     }
     return $":{listStore[listName].Count}\r\n";
 }
