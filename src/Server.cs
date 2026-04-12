@@ -71,21 +71,23 @@ string _BlockAndPopValue(Dictionary<string, List<string>> listStore, string[] ar
         //wait for an item to be added to the list
         blockEvent.WaitOne();
         string value = _PopValue(listStore, args).Split("\r\n")[1];
+        Console.WriteLine($"Value: {value}");
         return $"*2\r\n${listName.Length}\r\n{listName}\r\n${value.Length}\r\n{value}\r\n";
         //return "*0\r\n";
     }
     else
     {
         blockEvent.WaitOne(timeout * 1000);
-        isValidList = listStore.ContainsKey(listName) && listStore[listName].Count > 0;
-        if (isValidList)
+        string value = _PopValue(listStore, args);
+
+        if (value != "$-1\r\n")
         {
-            return $"${listName.Length}\r\n{listName}\r\n" + _PopValue(listStore, args);
+            value = value.Split("\r\n")[1];
+            return $"*2\r\n${listName.Length}\r\n{listName}\r\n${value.Length}\r\n{value}\r\n";
         }
-        else
-        {
-            return "*-1\r\n";
-        }
+
+        return "*-1\r\n";
+
 
     }
 }
