@@ -9,6 +9,7 @@ Console.WriteLine("Logs from your program will appear here!");
 TcpListener server = new TcpListener(IPAddress.Any, 6379);
 server.Start();
 
+ManualResetEvent blockEvent = new ManualResetEvent(false);
 
 while (true)
 {
@@ -49,12 +50,42 @@ void HandleClient(Socket client)
                 "LRANGE" => _GetRange(listStore, args),
                 "LLEN" => listStore.ContainsKey(args[4]) ? $":{listStore[args[4]].Count}\r\n" : ":0\r\n",
                 "LPOP" => _PopValue(listStore, args),
+                "BLPOP" => _BlockAndPopValue(listStore, args),
                 "SET" => _SetValue(store, args),
                 _ => "-ERR unknown command\r\n"
             };
 
         Console.WriteLine($"Response {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
+    }
+}
+
+string _BlockAndPopValue(Dictionary<string, List<string>> listStore, string[] args)
+{
+    string listName = args[4];
+    bool isValidList = listStore.ContainsKey(listName) && listStore[listName].Count > 0;
+    int timeout = args.Length > 5 ? int.Parse(args[6]) : 0;
+
+    if (!isValidList || timeout == 0)
+    {
+        //wait for an item to be added to the list
+        blockEvent.WaitOne();
+        return $"${listName.Length}\r\n{listName}\r\n" + _PopValue(listStore, args);
+        //return "*0\r\n";
+    }
+    else
+    {
+        blockEvent.WaitOne(timeout * 1000);
+        isValidList = listStore.ContainsKey(listName) && listStore[listName].Count > 0;
+        if (isValidList)
+        {
+            return $"${listName.Length}\r\n{listName}\r\n" + _PopValue(listStore, args);
+        }
+        else
+        {
+            return "*-1\r\n";
+        }
+
     }
 }
 
@@ -135,6 +166,7 @@ string _PushValue(Dictionary<string, List<string>> listStore, string[] args)
     for (int i = 0; i < args.Length - 5; i += 2)
     {
         listStore[listName].Add(args[6 + i]);
+        blockEvent.Set();
     }
     return $":{listStore[listName].Count}\r\n";
 }
@@ -198,7 +230,7 @@ static string _PopValue(Dictionary<string, List<string>> listStore, string[] arg
         {
             return $"${items[0].Length}\r\n{items[0]}\r\n";
         }
-        }
+    }
 
     return "$-1\r\n";
 }
