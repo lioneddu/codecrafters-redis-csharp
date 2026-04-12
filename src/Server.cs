@@ -75,28 +75,29 @@ string _BlockAndPopValue(string[] args)
 {
     string listName = args[4];
     double timeoutSeconds = args.Length > 6
-    ? double.Parse(args[6], System.Globalization.CultureInfo.InvariantCulture)
-    : 0;
+        ? double.Parse(args[6], System.Globalization.CultureInfo.InvariantCulture)
+        : 0;
 
     SemaphoreSlim signal = _GetOrCreateSignal(listName);
 
-    // Check immediately if the list already has elements
     lock (lockObj)
     {
         if (listStore.ContainsKey(listName) && listStore[listName].Count > 0)
             return _BuildBLPopResponse(listName);
     }
 
-    // timeout=0 means wait forever; otherwise convert to milliseconds (minimum 1ms)
     int waitMs = timeoutSeconds == 0
         ? Timeout.Infinite
         : Math.Max(1, (int)(timeoutSeconds * 1000));
+
+    // DEBUG: log exact timestamps to diagnose race conditions
+    Console.WriteLine($"[BLPOP] Waiting on '{listName}' for {waitMs}ms at {DateTime.Now:HH:mm:ss.fff}");
     bool signaled = signal.Wait(waitMs);
+    Console.WriteLine($"[BLPOP] Woke up on '{listName}', signaled={signaled} at {DateTime.Now:HH:mm:ss.fff}");
 
     if (!signaled)
-        return "*-1\r\n"; // Timeout expired, return nil
+        return "*-1\r\n";
 
-    // Re-check after being woken up (another client might have already popped)
     lock (lockObj)
     {
         if (listStore.ContainsKey(listName) && listStore[listName].Count > 0)
