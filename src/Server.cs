@@ -76,7 +76,7 @@ string _GetRange(Dictionary<string, List<string>> listStore, string[] args)
     }
 
     string[] listValues = listStore[listName].Skip(startIndex).Take(stopIndex - startIndex + 1).ToArray();
-    return string.Join("\r\n", listValues.Select(v => $"${v.Length}\r\n{v}")) + "\r\n";
+    return $"*{listValues.Length}\r\n" + string.Join("", listValues.Select(v => $"${v.Length}\r\n{v}\r\n"));
 }
 
 string _PushValue(Dictionary<string, List<string>> listStore, string[] args)
