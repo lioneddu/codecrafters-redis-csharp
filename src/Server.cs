@@ -70,7 +70,8 @@ string _BlockAndPopValue(Dictionary<string, List<string>> listStore, string[] ar
     {
         //wait for an item to be added to the list
         blockEvent.WaitOne();
-        return $"${listName.Length}\r\n{listName}\r\n" + _PopValue(listStore, args);
+        string value = _PopValue(listStore, args).Split("\r\n")[1];
+        return $"*2\r\n${listName.Length}\r\n{listName}\r\n${value.Length}\r\n{value}\r\n";
         //return "*0\r\n";
     }
     else
