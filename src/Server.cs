@@ -67,17 +67,20 @@ string _AddStream(string[] args)
     string streamKey = args[4];
     string entryId = args[6];
 
-    if (streamKey == "0-0")
+    if (entryId == "0-0")
     {
         return "-ERR The ID specified in XADD must be greater than 0-0\r\n";
     }
 
 
-    string lastStreamKey = streamStore.LastOrDefault().Key; 
-    if(lastStreamKey != null)
+    string? lastEntryId = streamStore.TryGetValue(streamKey, out Dictionary<string, string>? value) && value.Count > 0
+        ? value.Keys.Last()
+        : null;
+
+    if (lastEntryId != null)
     {
-        long milliseconds = long.Parse(lastStreamKey.Split('-')[0]);
-        long currentMilliseconds = long.Parse(streamKey.Split('-')[0]);
+        long milliseconds = long.Parse(lastEntryId.Split('-')[0]);
+        long currentMilliseconds = long.Parse(entryId.Split('-')[0]);
 
         if(currentMilliseconds <= milliseconds)
         {
