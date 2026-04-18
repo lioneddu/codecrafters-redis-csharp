@@ -113,7 +113,7 @@ string _QueryStream(string[] args)
     int endIndex = entries.Keys.ToList().FindIndex(key =>  {
         long currentMilliseconds = long.Parse(key.Split('-')[0]);
         int currentSequenceId = int.Parse(key.Split('-')[1]);
-        return currentMilliseconds <= endMilliseconds || (currentMilliseconds == endMilliseconds && currentSequenceId < endSequenceId);
+        return currentMilliseconds > endMilliseconds || (currentMilliseconds == endMilliseconds && currentSequenceId >= endSequenceId);
     });
     Console.WriteLine($"End index: {endIndex}");
     var queryResult = entries.ToList().GetRange(startIndex, endIndex - startIndex + 1).ToList();
