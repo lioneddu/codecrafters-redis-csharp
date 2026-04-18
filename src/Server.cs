@@ -74,6 +74,9 @@ string _AddStream(string[] args)
 
     long.TryParse(entryId.Split('-')[0], out long currentMilliseconds);
     if(!int.TryParse(entryId.Split('-')[1], out int currentSequenceId)){
+        Console.WriteLine("It is an asterisk");
+        Console.WriteLine("Current milliseconds: " + currentMilliseconds);
+        Console.WriteLine("Current sequence id: " + currentSequenceId);
         //It is an asterisk
         if (streamStore[streamKey].Keys.Any(key => key.StartsWith(currentMilliseconds.ToString()))){
             List<string> sequenceIds = streamStore[streamKey].Keys.Where(key => key.StartsWith(currentMilliseconds.ToString()))
