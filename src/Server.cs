@@ -72,6 +72,29 @@ string _AddStream(string[] args)
         return "-ERR The ID specified in XADD must be greater than 0-0\r\n";
     }
 
+    long.TryParse(entryId.Split('-')[0], out long currentMilliseconds);
+    if(!int.TryParse(entryId.Split('-')[1], out int currentSequenceId)){
+        //It is an asterisk
+        if (streamStore.Keys.Any(key => key.StartsWith(currentMilliseconds.ToString()))){
+            List<string> sequenceIds = streamStore.Keys.Where(key => key.StartsWith(currentMilliseconds.ToString()))
+                .Select(key => key.Split('-')[1])
+                .ToList();
+            if (sequenceIds.Count > 0)
+            {
+                currentSequenceId = sequenceIds.Select(int.Parse).Max() + 1;
+            }
+        }else
+        {
+            if (currentMilliseconds == 0)
+            {
+                currentSequenceId = 1;
+            }
+            else
+            {
+                currentSequenceId = 0;
+            }
+        }
+    }
 
     string? lastEntryId = streamStore.TryGetValue(streamKey, out Dictionary<string, List<string>>? value) && value.Count > 0
         ? value.Keys.Last()
@@ -80,9 +103,9 @@ string _AddStream(string[] args)
     if (lastEntryId != null)
     {
         long.TryParse(lastEntryId.Split('-')[0], out long milliseconds);
-        long.TryParse(entryId.Split('-')[0], out long currentMilliseconds);
+
         int.TryParse(lastEntryId.Split('-')[1], out int sequenceId);
-        int.TryParse(entryId.Split('-')[1], out int currentSequenceId);
+
         Console.WriteLine($"Last entry ID: {lastEntryId}, current entry ID: {entryId}");
         Console.WriteLine($"Last entry milliseconds: {milliseconds}, current entry milliseconds: {currentMilliseconds}");
 
