@@ -72,15 +72,17 @@ string _AddStream(string[] args)
         return "-ERR The ID specified in XADD must be greater than 0-0\r\n";
     }
 
-    if(entryId == "*")
+    long currentMilliseconds = 0;
+
+    if (entryId == "*")
     {
         //Auto generate entry id
-        long currentMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        currentMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         entryId = $"{currentMilliseconds}-0";
 
     } else
     {
-        long.TryParse(entryId.Split('-')[0], out long currentMilliseconds);
+        long.TryParse(entryId.Split('-')[0], out currentMilliseconds);
         if (!int.TryParse(entryId.Split('-')[1], out int currentSequenceId))
         {
             Console.WriteLine("It is an asterisk");
