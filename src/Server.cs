@@ -72,35 +72,45 @@ string _AddStream(string[] args)
         return "-ERR The ID specified in XADD must be greater than 0-0\r\n";
     }
 
-    long.TryParse(entryId.Split('-')[0], out long currentMilliseconds);
-    if (!int.TryParse(entryId.Split('-')[1], out int currentSequenceId))
+    if(entryId == "*")
     {
-        Console.WriteLine("It is an asterisk");
-        Console.WriteLine("Current milliseconds: " + currentMilliseconds);
-        Console.WriteLine("Current sequence id: " + currentSequenceId);
-        if (currentMilliseconds == 0)
+        //Auto generate entry id
+        long currentMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        entryId = $"{currentMilliseconds}-0";
+
+    } else
+    {
+        long.TryParse(entryId.Split('-')[0], out long currentMilliseconds);
+        if (!int.TryParse(entryId.Split('-')[1], out int currentSequenceId))
         {
-            currentSequenceId = 1;
-        }
-        else if (streamStore[streamKey].Keys.Any(key => key.StartsWith(currentMilliseconds.ToString())))
-        {
-            List<string> sequenceIds = streamStore[streamKey].Keys.Where(key => key.StartsWith(currentMilliseconds.ToString()))
-                .Select(key => key.Split('-')[1])
-                .ToList();
-            if (sequenceIds.Count > 0)
+            Console.WriteLine("It is an asterisk");
+            Console.WriteLine("Current milliseconds: " + currentMilliseconds);
+            Console.WriteLine("Current sequence id: " + currentSequenceId);
+            if (currentMilliseconds == 0)
             {
-                currentSequenceId = sequenceIds.Select(int.Parse).Max() + 1;
+                currentSequenceId = 1;
             }
-        }
-        else
-        {
-            currentSequenceId = 0;
-        }
+            else if (streamStore[streamKey].Keys.Any(key => key.StartsWith(currentMilliseconds.ToString())))
+            {
+                List<string> sequenceIds = streamStore[streamKey].Keys.Where(key => key.StartsWith(currentMilliseconds.ToString()))
+                    .Select(key => key.Split('-')[1])
+                    .ToList();
+                if (sequenceIds.Count > 0)
+                {
+                    currentSequenceId = sequenceIds.Select(int.Parse).Max() + 1;
+                }
+            }
+            else
+            {
+                currentSequenceId = 0;
+            }
 
-        entryId = $"{currentMilliseconds}-{currentSequenceId}";
-         Console.WriteLine("Generated entry ID: " + entryId);
+            entryId = $"{currentMilliseconds}-{currentSequenceId}";
+            Console.WriteLine("Generated entry ID: " + entryId);
 
+        }
     }
+    
 
     string? lastEntryId = streamStore.TryGetValue(streamKey, out Dictionary<string, List<string>>? value) && value.Count > 0
         ? value.Keys.Last()
