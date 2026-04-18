@@ -51,6 +51,7 @@ void HandleClient(Socket client)
             "LLEN" => _GetLen(args),
             "LPOP" => _PopValue(args),
             "BLPOP" => _BlockAndPopValue(args),
+            "TYPE" => store.ContainsKey(args[4]) ? "+string\r\n" : "+none\r\n",
             _ => "-ERR unknown command\r\n"
         };
 
@@ -70,7 +71,6 @@ SemaphoreSlim _GetOrCreateSignal(string listName)
     }
 }
 
-// BLPOP: blocks until an element is available or timeout expires
 // BLPOP: blocks until an element is available or timeout expires
 string _BlockAndPopValue(string[] args)
 {
