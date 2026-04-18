@@ -91,7 +91,7 @@ string _AddStream(string[] args)
     }
 
     int pairs = 1;  
-    while (6 + pairs * 2 < args.Length - 1)
+    while (6 + pairs * 2 < args.Length)
     {
         Console.WriteLine("Len args: " + args.Length);
         if (!streamStore.ContainsKey(streamKey))
