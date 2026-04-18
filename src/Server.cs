@@ -146,7 +146,7 @@ string _BlockAndPopValue(string[] args)
 
     // Add 100ms of tolerance to account for network/scheduling jitter
     // The RESP spec does not require sub-millisecond precision on timeouts
-    const int jitterMs = 500;
+    const int jitterMs = 1500;
     int waitMs = timeoutSeconds == 0
         ? Timeout.Infinite
         : Math.Max(1, (int)(timeoutSeconds * 1000) + jitterMs);
