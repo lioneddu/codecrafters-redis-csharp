@@ -73,17 +73,18 @@ string _AddStream(string[] args)
     }
 
     long currentMilliseconds = 0;
-
+    int currentSequenceId = 0;    
     if (entryId == "*")
     {
         //Auto generate entry id
         currentMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        entryId = $"{currentMilliseconds}-0";
+        currentSequenceId = 0;
+        entryId = $"{currentMilliseconds}-{currentSequenceId}";
 
     } else
     {
         long.TryParse(entryId.Split('-')[0], out currentMilliseconds);
-        if (!int.TryParse(entryId.Split('-')[1], out int currentSequenceId))
+        if (!int.TryParse(entryId.Split('-')[1], out currentSequenceId))
         {
             Console.WriteLine("It is an asterisk");
             Console.WriteLine("Current milliseconds: " + currentMilliseconds);
