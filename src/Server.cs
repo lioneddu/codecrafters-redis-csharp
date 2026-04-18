@@ -84,7 +84,7 @@ string _AddStream(string[] args)
         Console.WriteLine($"Last entry ID: {lastEntryId}, current entry ID: {entryId}");
         Console.WriteLine($"Last entry milliseconds: {milliseconds}, current entry milliseconds: {currentMilliseconds}");
 
-        if (currentMilliseconds <= milliseconds)
+        if (currentMilliseconds <= milliseconds && entryId.Split('-')[1] == lastEntryId.Split('-')[1])
         {
             return "-ERR The ID specified in XADD is equal or smaller than the target stream top item\r\n";
         }
