@@ -98,7 +98,7 @@ string _AddStream(string[] args)
             streamStore[streamKey] = new ();
         }
         Console.WriteLine($"Adding field-value pair to stream: {args[6 + pairs * 2]} - {args[6 + pairs * 2 + 1]}");
-        streamStore[streamKey][args[6 + pairs * 2]].Add(args[6 + pairs * 2 + 1]);
+        streamStore[streamKey][entryId].Add(args[6 + pairs * 2]);
         pairs++;
     }
 
