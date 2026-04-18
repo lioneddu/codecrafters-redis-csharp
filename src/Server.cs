@@ -93,11 +93,12 @@ string _AddStream(string[] args)
     int pairs = 1;  
     while (6 + pairs * 2 < args.Length - 1)
     {
+        Console.WriteLine("Len args: " + args.Length);
         if (!streamStore.ContainsKey(streamKey))
         {
             streamStore[streamKey] = new ();
         }
-        Console.WriteLine($"Adding field-value pair to stream: {args[6 + pairs * 2]} - {args[6 + pairs * 2 + 1]}");
+        Console.WriteLine($"Adding field-value pair to stream: {args[6 + pairs * 2]}");
         streamStore[streamKey][entryId].Add(args[6 + pairs * 2]);
         pairs++;
     }
