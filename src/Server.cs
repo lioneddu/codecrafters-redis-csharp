@@ -96,7 +96,7 @@ string _QueryStream(string[] args)
     Console.WriteLine($"Querying stream: {streamKey} from {startMilliseconds}-{startSequenceId} to {endMilliseconds}-{endSequenceId}");
     Console.WriteLine($"Stream store contains key: {streamStore.ContainsKey(streamKey)}");
     Console.WriteLine($"Stream count: {streamStore.Count}");
-    if(!streamStore.TryGetValue(streamKey, out Dictionary<string, List<string>> entries)){
+    if(!streamStore.TryGetValue(streamKey, out var entries)){
         Console.WriteLine($"Stream entries count: {entries?.Count}");
         return "*0\r\n";
     } 
