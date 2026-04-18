@@ -10,7 +10,7 @@ server.Start();
 // Shared stores across all clients
 Dictionary<string, (string, DateTime)> store = new();
 Dictionary<string, List<string>> listStore = new();
-Dictionary<string, Dictionary<string, string>> streamStore = new();
+Dictionary<string, Dictionary<string, List<string>>> streamStore = new();
 
 // One semaphore per list name — used to signal BLPOP waiters
 Dictionary<string, SemaphoreSlim> listSignals = new();
@@ -73,7 +73,7 @@ string _AddStream(string[] args)
     }
 
 
-    string? lastEntryId = streamStore.TryGetValue(streamKey, out Dictionary<string, string>? value) && value.Count > 0
+    string? lastEntryId = streamStore.TryGetValue(streamKey, out Dictionary<string, List<string>>? value) && value.Count > 0
         ? value.Keys.Last()
         : null;
 
@@ -95,10 +95,10 @@ string _AddStream(string[] args)
     {
         if (!streamStore.ContainsKey(streamKey))
         {
-            streamStore[streamKey] = new Dictionary<string, string>();
+            streamStore[streamKey] = new ();
         }
 
-        streamStore[streamKey][args[6 + pairs * 2]] = args[6 + pairs * 2 + 1];
+        streamStore[streamKey][args[6 + pairs * 2]].Add(args[6 + pairs * 2 + 1]);
         pairs++;
     }
 
