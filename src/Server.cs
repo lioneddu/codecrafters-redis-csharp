@@ -81,13 +81,15 @@ string _AddStream(string[] args)
     {
         long.TryParse(lastEntryId.Split('-')[0], out long milliseconds);
         long.TryParse(entryId.Split('-')[0], out long currentMilliseconds);
+        int.TryParse(lastEntryId.Split('-')[1], out int sequenceId);
+        int.TryParse(entryId.Split('-')[1], out int currentSequenceId);
         Console.WriteLine($"Last entry ID: {lastEntryId}, current entry ID: {entryId}");
         Console.WriteLine($"Last entry milliseconds: {milliseconds}, current entry milliseconds: {currentMilliseconds}");
 
-        if (currentMilliseconds <= milliseconds && entryId.Split('-')[1] == lastEntryId.Split('-')[1])
+        if (currentMilliseconds < milliseconds || currentSequenceId <= sequenceId)
         {
             return "-ERR The ID specified in XADD is equal or smaller than the target stream top item\r\n";
-        }
+        } 
     }
 
     int pairs = 1;  
