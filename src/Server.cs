@@ -73,12 +73,17 @@ string _AddStream(string[] args)
     }
 
     long.TryParse(entryId.Split('-')[0], out long currentMilliseconds);
-    if(!int.TryParse(entryId.Split('-')[1], out int currentSequenceId)){
+    if (!int.TryParse(entryId.Split('-')[1], out int currentSequenceId))
+    {
         Console.WriteLine("It is an asterisk");
         Console.WriteLine("Current milliseconds: " + currentMilliseconds);
         Console.WriteLine("Current sequence id: " + currentSequenceId);
-        //It is an asterisk
-        if (streamStore[streamKey].Keys.Any(key => key.StartsWith(currentMilliseconds.ToString()))){
+        if (currentMilliseconds == 0)
+        {
+            currentSequenceId = 1;
+        }
+        else if (streamStore[streamKey].Keys.Any(key => key.StartsWith(currentMilliseconds.ToString())))
+        {
             List<string> sequenceIds = streamStore[streamKey].Keys.Where(key => key.StartsWith(currentMilliseconds.ToString()))
                 .Select(key => key.Split('-')[1])
                 .ToList();
@@ -86,17 +91,12 @@ string _AddStream(string[] args)
             {
                 currentSequenceId = sequenceIds.Select(int.Parse).Max() + 1;
             }
-        }else
-        {
-            if (currentMilliseconds == 0)
-            {
-                currentSequenceId = 1;
-            }
-            else
-            {
-                currentSequenceId = 0;
-            }
         }
+        else
+        {
+            currentSequenceId = 0;
+        }
+
     }
 
     string? lastEntryId = streamStore.TryGetValue(streamKey, out Dictionary<string, List<string>>? value) && value.Count > 0
@@ -115,24 +115,25 @@ string _AddStream(string[] args)
         if (currentMilliseconds < milliseconds || currentSequenceId <= sequenceId)
         {
             return "-ERR The ID specified in XADD is equal or smaller than the target stream top item\r\n";
-        } 
+        }
     }
 
-    int pairs = 1;  
+    int pairs = 1;
     while (6 + pairs * 2 < args.Length)
     {
         Console.WriteLine("Len args: " + args.Length);
         if (!streamStore.ContainsKey(streamKey))
         {
             Console.WriteLine("Creating dict ");
-            streamStore[streamKey] = new ();
+            streamStore[streamKey] = new();
         }
 
         if (!streamStore[streamKey].ContainsKey(entryId))
         {
             Console.WriteLine("Creating list for entry ID: " + entryId);
             streamStore[streamKey][entryId] = new List<string>();
-        };
+        }
+        ;
         Console.WriteLine($"Adding field-value pair to stream: {args[6 + pairs * 2]}");
         streamStore[streamKey][entryId].Add(args[6 + pairs * 2]);
         pairs++;
