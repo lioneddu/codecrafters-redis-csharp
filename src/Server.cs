@@ -67,6 +67,24 @@ string _AddStream(string[] args)
     string streamKey = args[4];
     string entryId = args[6];
 
+    if (streamKey == "0-0")
+    {
+        return "-ERR The ID specified in XADD must be greater than 0-0\r\n";
+    }
+
+
+    string lastStreamKey = streamStore.LastOrDefault().Key; 
+    if(lastStreamKey != null)
+    {
+        long milliseconds = long.Parse(lastStreamKey.Split('-')[0]);
+        long currentMilliseconds = long.Parse(streamKey.Split('-')[0]);
+
+        if(currentMilliseconds <= milliseconds)
+        {
+            return "-ERR The ID specified in XADD is equal or smaller than the target stream top item\r\n";
+        }
+    }
+
     int pairs = 1;  
     while (6 + pairs * 2 < args.Length - 1)
     {
