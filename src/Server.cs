@@ -99,10 +99,9 @@ string _QueryStream(string[] args)
     if(!streamStore.TryGetValue(streamKey, out var entries)){
         Console.WriteLine($"Stream entries count: {entries?.Count}");
         return "*0\r\n";
-    } 
+    }
 
-
-    int count = 1;
+    Console.WriteLine($"Searching indexes");
 
     //searching start key
     int startIndex = entries.Keys.ToList().FindIndex(key =>  {
@@ -110,16 +109,16 @@ string _QueryStream(string[] args)
         int currentSequenceId = int.Parse(key.Split('-')[1]);
         return currentMilliseconds > startMilliseconds || (currentMilliseconds == startMilliseconds && currentSequenceId >= startSequenceId);
     });
-
+    Console.WriteLine($"Start index: {startIndex}");
     int endIndex = entries.Keys.ToList().FindIndex(key =>  {
         long currentMilliseconds = long.Parse(key.Split('-')[0]);
         int currentSequenceId = int.Parse(key.Split('-')[1]);
         return currentMilliseconds <= endMilliseconds || (currentMilliseconds == endMilliseconds && currentSequenceId < endSequenceId);
     });
-
+    Console.WriteLine($"End index: {endIndex}");
     var queryResult = entries.ToList().GetRange(startIndex, endIndex - startIndex + 1).ToList();
     int queryCount = queryResult.Count;
-
+    Console.WriteLine($"Query result count: {queryCount}");
     string finalResponse = $"*{queryCount}\r\n";
     queryResult.ForEach(entry => {
             string entryId = entry.Key;
