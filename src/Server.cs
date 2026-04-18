@@ -94,7 +94,7 @@ string _QueryStream(string[] args)
         endMilliseconds = long.Parse(end);
     }
     
-    streamStore.TryGetValue(streamKey, out Dictionary<string, List<string>>? entries);
+    Dictionary<string, List<string>>? entries = streamStore.ContainsKey(streamKey) ? streamStore[streamKey] : null; 
 
     if (entries == null)
         return "*0\r\n";
