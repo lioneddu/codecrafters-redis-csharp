@@ -100,10 +100,13 @@ string _AddStream(string[] args)
         {
             Console.WriteLine("Creating dict ");
             streamStore[streamKey] = new ();
-            streamStore[streamKey][entryId] = new List<string>();
-
-
         }
+
+        if (!streamStore[streamKey].ContainsKey(entryId))
+        {
+            Console.WriteLine("Creating list for entry ID: " + entryId);
+            streamStore[streamKey][entryId] = new List<string>();
+        };
         Console.WriteLine($"Adding field-value pair to stream: {args[6 + pairs * 2]}");
         streamStore[streamKey][entryId].Add(args[6 + pairs * 2]);
         pairs++;
