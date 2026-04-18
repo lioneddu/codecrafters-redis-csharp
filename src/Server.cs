@@ -10,6 +10,7 @@ server.Start();
 // Shared stores across all clients
 Dictionary<string, (string, DateTime)> store = new();
 Dictionary<string, List<string>> listStore = new();
+Dictionary<string, Dictionary<string, string>> streamStore = new();
 
 // One semaphore per list name — used to signal BLPOP waiters
 Dictionary<string, SemaphoreSlim> listSignals = new();
@@ -51,13 +52,34 @@ void HandleClient(Socket client)
             "LLEN" => _GetLen(args),
             "LPOP" => _PopValue(args),
             "BLPOP" => _BlockAndPopValue(args),
-            "TYPE" => store.ContainsKey(args[4]) ? "+string\r\n" : "+none\r\n",
+            "TYPE" => store.ContainsKey(args[4]) ? "+string\r\n" : streamStore.ContainsKey(args[4]) ? "+stream\r\n" : "+none\r\n",
+            "XADD" => _AddStream(args),
             _ => "-ERR unknown command\r\n"
         };
 
         Console.WriteLine($"Response: {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
     }
+}
+
+string _AddStream(string[] args)
+{
+    string streamKey = args[4];
+    string entryId = args[6];
+
+    int pairs = 1;  
+    while (6 + pairs * 2 < args.Length - 1)
+    {
+        if (!streamStore.ContainsKey(streamKey))
+        {
+            streamStore[streamKey] = new Dictionary<string, string>();
+        }
+
+        streamStore[streamKey][args[6 + pairs * 2]] = args[6 + pairs * 2 + 1];
+        pairs++;
+    }
+
+    return $"${entryId.Length}\r\n{entryId}\r\n";
 }
 
 // Returns or creates a SemaphoreSlim for the given list name
