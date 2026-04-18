@@ -66,7 +66,7 @@ string _AddStream(string[] args)
 {
     string streamKey = args[4];
     string entryId = args[6];
-
+    Console.WriteLine("Adding to stream: " + streamKey + " with entry ID: " + entryId);
     if (entryId == "0-0")
     {
         return "-ERR The ID specified in XADD must be greater than 0-0\r\n";
@@ -97,7 +97,7 @@ string _AddStream(string[] args)
         {
             streamStore[streamKey] = new ();
         }
-
+        Console.WriteLine($"Adding field-value pair to stream: {args[6 + pairs * 2]} - {args[6 + pairs * 2 + 1]}");
         streamStore[streamKey][args[6 + pairs * 2]].Add(args[6 + pairs * 2 + 1]);
         pairs++;
     }
