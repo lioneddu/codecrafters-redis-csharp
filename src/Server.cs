@@ -54,12 +54,79 @@ void HandleClient(Socket client)
             "BLPOP" => _BlockAndPopValue(args),
             "TYPE" => store.ContainsKey(args[4]) ? "+string\r\n" : streamStore.ContainsKey(args[4]) ? "+stream\r\n" : "+none\r\n",
             "XADD" => _AddStream(args),
+            "XRANGE" => _QueryStream(args),
             _ => "-ERR unknown command\r\n"
         };
 
         Console.WriteLine($"Response: {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
     }
+}
+
+string _QueryStream(string[] args)
+{
+    string streamKey = args[4];
+    string start = args[6];
+    string end = args[8];
+
+    long startMilliseconds = 0;
+    int startSequenceId = 0;
+    long endMilliseconds = long.MaxValue;
+    int endSequenceId = 0;
+
+    if (start.Contains("-"))
+    {
+        startMilliseconds = long.Parse(start.Split('-')[0]);
+        startSequenceId = int.Parse(start.Split('-')[1]);
+    }
+    else
+    {
+        startMilliseconds = long.Parse(start);
+    }
+
+    if(end.Contains("-"))
+    {
+        endMilliseconds = long.Parse(end.Split('-')[0]);
+        endSequenceId = int.Parse(end.Split('-')[1]);
+    }
+    else
+    {
+        endMilliseconds = long.Parse(end);
+    }
+    
+    streamStore.TryGetValue(streamKey, out Dictionary<string, List<string>>? entries);
+
+    if (entries == null)
+        return "*0\r\n";
+    
+    int count = 1;
+
+    //searching start key
+    int startIndex = entries.Keys.ToList().FindIndex(key =>  {
+        long currentMilliseconds = long.Parse(key.Split('-')[0]);
+        int currentSequenceId = int.Parse(key.Split('-')[1]);
+        return currentMilliseconds > startMilliseconds || (currentMilliseconds == startMilliseconds && currentSequenceId >= startSequenceId);
+    });
+
+    int endIndex = entries.Keys.ToList().FindIndex(key =>  {
+        long currentMilliseconds = long.Parse(key.Split('-')[0]);
+        int currentSequenceId = int.Parse(key.Split('-')[1]);
+        return currentMilliseconds <= endMilliseconds || (currentMilliseconds == endMilliseconds && currentSequenceId < endSequenceId);
+    });
+
+    var queryResult = entries.ToList().GetRange(startIndex, endIndex - startIndex + 1).ToList();
+    int queryCount = queryResult.Count;
+
+    string finalResponse = $"*{queryCount}\r\n";
+    queryResult.ForEach(entry => {
+            string entryId = entry.Key;
+            List<string> fieldValues = entry.Value;
+            string fieldValuesStr = string.Join("", fieldValues.Select(v => $"${v.Length}\r\n{v}\r\n"));
+            string responseEntry = $"*2\r\n${entryId.Length}\r\n{entryId}\r\n*{fieldValues.Count}\r\n{fieldValuesStr}";
+            finalResponse += responseEntry;
+    });
+
+    return finalResponse;
 }
 
 string _AddStream(string[] args)
