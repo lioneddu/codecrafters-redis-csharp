@@ -97,6 +97,9 @@ string _AddStream(string[] args)
             currentSequenceId = 0;
         }
 
+        entryId = $"{currentMilliseconds}-{currentSequenceId}";
+         Console.WriteLine("Generated entry ID: " + entryId);
+
     }
 
     string? lastEntryId = streamStore.TryGetValue(streamKey, out Dictionary<string, List<string>>? value) && value.Count > 0
