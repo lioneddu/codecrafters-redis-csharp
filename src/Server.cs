@@ -14,6 +14,10 @@ Dictionary<string, Dictionary<string, List<string>>> streamStore = new();
 
 // One semaphore per list name — used to signal BLPOP waiters
 Dictionary<string, SemaphoreSlim> listSignals = new();
+
+// One semaphore per stream key — used to signal XREAD BLOCK waiters
+Dictionary<string, SemaphoreSlim> streamSignals = new();
+
 object lockObj = new object();
 
 while (true)
@@ -69,29 +73,73 @@ string _ReadStream(string[] args)
     List<string> streamKeys = new List<string>();
     List<string> entryIds = new List<string>();
 
-    bool isMultipleStreams = args.Length > 8;
-
-    if (isMultipleStreams)
+    string parameter = args[4];
+    if (parameter.Equals("STREAMS", StringComparison.OrdinalIgnoreCase))
     {
-        int count = 0;
-        while (!args[6 + count].Contains("-"))
+        bool isMultipleStreams = args.Length > 8;
+
+        if (isMultipleStreams)
         {
-            Console.WriteLine("Adding stream key: " + args[6 + count]);
-            streamKeys.Add(args[6 + count]);
-            count += 2;
+            int count = 0;
+            while (!args[6 + count].Contains("-"))
+            {
+                Console.WriteLine("Adding stream key: " + args[6 + count]);
+                streamKeys.Add(args[6 + count]);
+                count += 2;
+            }
+
+            while (6 + count < args.Length)
+            {
+                entryIds.Add(args[6 + count]);
+                count += 2;
+            }
+
+        }
+        else
+        {
+            streamKeys.Add(args[6]);
+            entryIds.Add(args[8]);
+        }
+    } else if(parameter.Equals("BLOCK", StringComparison.OrdinalIgnoreCase))
+    {
+        // Parse timeout in milliseconds (0 = wait forever)
+        double timeoutMs = double.Parse(args[6],
+            System.Globalization.CultureInfo.InvariantCulture);
+
+        // The stream key and entry ID follow after STREAMS keyword
+        // Syntax: XREAD BLOCK <ms> STREAMS <key> <id>
+        //         args: [*, $n, XREAD, $n, BLOCK, $n, <ms>, $n, STREAMS, $n, <key>, $n, <id>]
+        string streamKey = args[10];
+        string entryId = args[12];
+
+        SemaphoreSlim signal = _GetOrCreateStreamSignal(streamKey);
+
+        // Check immediately if entries already exist beyond the requested ID
+        lock (lockObj)
+        {
+            string immediate = _TryReadFromStream(streamKey, entryId);
+            if (immediate != null) return immediate;
         }
 
-        while (6 + count < args.Length)
+        // Block: timeout=0 means wait forever, otherwise use ms value + jitter
+        int waitMs = timeoutMs == 0
+            ? Timeout.Infinite
+            : Math.Max(1, (int)timeoutMs + 500);
+
+        bool signaled = signal.Wait(waitMs);
+
+        if (!signaled)
+            return "*-1\r\n"; // Timeout expired, return null array
+
+        // Re-check after being woken up by XADD
+        lock (lockObj)
         {
-            entryIds.Add(args[6 + count]);
-            count += 2;
+            string result = _TryReadFromStream(streamKey, entryId);
+            if (result != null) return result;
         }
 
-    }
-    else
-    {
-        streamKeys.Add(args[6]);
-        entryIds.Add(args[8]);
+        return "*-1\r\n";
+
     }
 
     Console.WriteLine($"Reading from stream(s): {string.Join(", ", streamKeys)} with entry ID(s): {string.Join(", ", entryIds)}");
@@ -133,6 +181,34 @@ string _ReadStream(string[] args)
 
     return $"*{queryResult.Count}\r\n" + string.Join("", queryResult);
 
+}
+
+// Tries to read the first entry from streamKey with ID > entryId.
+// Returns the formatted RESP response, or null if nothing is available.
+string? _TryReadFromStream(string streamKey, string entryId)
+{
+    if (!streamStore.TryGetValue(streamKey, out var entries))
+        return null;
+
+    long reqMs = long.Parse(entryId.Split('-')[0]);
+    int reqSeq = int.Parse(entryId.Split('-')[1]);
+
+    foreach (var entry in entries)
+    {
+        long curMs = long.Parse(entry.Key.Split('-')[0]);
+        int curSeq = int.Parse(entry.Key.Split('-')[1]);
+
+        if (curMs > reqMs || (curMs == reqMs && curSeq > reqSeq))
+        {
+            // Format: *2 [ streamKey, *1 [ *2 [ entryId, *N fields ] ] ]
+            return $"*1\r\n*2\r\n${streamKey.Length}\r\n{streamKey}\r\n"
+                 + $"*1\r\n*2\r\n${entry.Key.Length}\r\n{entry.Key}\r\n"
+                 + $"*{entry.Value.Count}\r\n"
+                 + string.Join("", entry.Value.Select(v => $"${v.Length}\r\n{v}\r\n"));
+        }
+    }
+
+    return null;
 }
 
 string _QueryStream(string[] args)
@@ -320,6 +396,8 @@ string _AddStream(string[] args)
         ;
         Console.WriteLine($"Adding field-value pair to stream: {args[6 + pairs * 2]}");
         streamStore[streamKey][entryId].Add(args[6 + pairs * 2]);
+        // Wake up one XREAD BLOCK waiter for this specific stream
+        _GetOrCreateStreamSignal(streamKey).Release();
         pairs++;
     }
 
@@ -334,6 +412,17 @@ SemaphoreSlim _GetOrCreateSignal(string listName)
         if (!listSignals.ContainsKey(listName))
             listSignals[listName] = new SemaphoreSlim(0);
         return listSignals[listName];
+    }
+}
+
+// Returns or creates a SemaphoreSlim for the given stream key
+SemaphoreSlim _GetOrCreateStreamSignal(string streamKey)
+{
+    lock (lockObj)
+    {
+        if (!streamSignals.ContainsKey(streamKey))
+            streamSignals[streamKey] = new SemaphoreSlim(0);
+        return streamSignals[streamKey];
     }
 }
 
