@@ -109,6 +109,18 @@ string _ReadStream(string[] args)
         string streamKey = args[10];
         string entryId = args[12];
 
+        // Special case: "$" means "only entries added after this XREAD command"
+        // Use the last entry ID in the stream as the baseline, or "0-0" if empty
+        if (entryId == "$")
+        {
+            lock (lockObj)
+            {
+                entryId = streamStore.TryGetValue(streamKey, out var existing) && existing.Count > 0
+                    ? existing.Keys.Last()
+                    : "0-0";
+            }
+        }
+
         // Check immediately if entries already exist — before touching the semaphore
         lock (lockObj)
         {
