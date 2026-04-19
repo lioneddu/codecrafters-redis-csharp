@@ -74,7 +74,22 @@ string _QueryStream(string[] args)
     long endMilliseconds = long.MaxValue;
     int endSequenceId = 0;
 
-    if (start.Contains("-"))
+    if (!streamStore.TryGetValue(streamKey, out var entries))
+    {
+        Console.WriteLine($"Stream entries count: {entries?.Count}");
+        return "*0\r\n";
+    }
+
+    if (start.Equals("-"))
+    {
+        if(entries.Keys.FirstOrDefault() is string key)
+        {
+            startMilliseconds = long.Parse(key.Split('-')[0]);
+            startSequenceId = int.Parse(key.Split('-')[1]);
+        }
+
+    }
+    else if (start.Contains("-"))
     {
         startMilliseconds = long.Parse(start.Split('-')[0]);
         startSequenceId = int.Parse(start.Split('-')[1]);
@@ -84,7 +99,9 @@ string _QueryStream(string[] args)
         startMilliseconds = long.Parse(start);
     }
 
-    if(end.Contains("-"))
+
+
+    if (end.Contains("-"))
     {
         endMilliseconds = long.Parse(end.Split('-')[0]);
         endSequenceId = int.Parse(end.Split('-')[1]);
@@ -96,21 +113,20 @@ string _QueryStream(string[] args)
     Console.WriteLine($"Querying stream: {streamKey} from {startMilliseconds}-{startSequenceId} to {endMilliseconds}-{endSequenceId}");
     Console.WriteLine($"Stream store contains key: {streamStore.ContainsKey(streamKey)}");
     Console.WriteLine($"Stream count: {streamStore.Count}");
-    if(!streamStore.TryGetValue(streamKey, out var entries)){
-        Console.WriteLine($"Stream entries count: {entries?.Count}");
-        return "*0\r\n";
-    }
+
 
     Console.WriteLine($"Searching indexes");
 
     //searching start key
-    int startIndex = entries.Keys.ToList().FindIndex(key =>  {
+    int startIndex = entries.Keys.ToList().FindIndex(key =>
+    {
         long currentMilliseconds = long.Parse(key.Split('-')[0]);
         int currentSequenceId = int.Parse(key.Split('-')[1]);
         return currentMilliseconds > startMilliseconds || (currentMilliseconds == startMilliseconds && currentSequenceId >= startSequenceId);
     });
     Console.WriteLine($"Start index: {startIndex}");
-    int endIndex = entries.Keys.ToList().FindIndex(key =>  {
+    int endIndex = entries.Keys.ToList().FindIndex(key =>
+    {
         long currentMilliseconds = long.Parse(key.Split('-')[0]);
         int currentSequenceId = int.Parse(key.Split('-')[1]);
         return currentMilliseconds > endMilliseconds || (currentMilliseconds == endMilliseconds && currentSequenceId >= endSequenceId);
@@ -120,12 +136,13 @@ string _QueryStream(string[] args)
     int queryCount = queryResult.Count;
     Console.WriteLine($"Query result count: {queryCount}");
     string finalResponse = $"*{queryCount}\r\n";
-    queryResult.ForEach(entry => {
-            string entryId = entry.Key;
-            List<string> fieldValues = entry.Value;
-            string fieldValuesStr = string.Join("", fieldValues.Select(v => $"${v.Length}\r\n{v}\r\n"));
-            string responseEntry = $"*2\r\n${entryId.Length}\r\n{entryId}\r\n*{fieldValues.Count}\r\n{fieldValuesStr}";
-            finalResponse += responseEntry;
+    queryResult.ForEach(entry =>
+    {
+        string entryId = entry.Key;
+        List<string> fieldValues = entry.Value;
+        string fieldValuesStr = string.Join("", fieldValues.Select(v => $"${v.Length}\r\n{v}\r\n"));
+        string responseEntry = $"*2\r\n${entryId.Length}\r\n{entryId}\r\n*{fieldValues.Count}\r\n{fieldValuesStr}";
+        finalResponse += responseEntry;
     });
 
     return finalResponse;
@@ -142,7 +159,7 @@ string _AddStream(string[] args)
     }
 
     long currentMilliseconds = 0;
-    int currentSequenceId = 0;    
+    int currentSequenceId = 0;
     if (entryId == "*")
     {
         //Auto generate entry id
@@ -150,7 +167,8 @@ string _AddStream(string[] args)
         currentSequenceId = 0;
         entryId = $"{currentMilliseconds}-{currentSequenceId}";
 
-    } else
+    }
+    else
     {
         long.TryParse(entryId.Split('-')[0], out currentMilliseconds);
         if (!int.TryParse(entryId.Split('-')[1], out currentSequenceId))
@@ -182,7 +200,7 @@ string _AddStream(string[] args)
 
         }
     }
-    
+
 
     string? lastEntryId = streamStore.TryGetValue(streamKey, out Dictionary<string, List<string>>? value) && value.Count > 0
         ? value.Keys.Last()
