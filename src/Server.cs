@@ -101,7 +101,7 @@ string _QueryStream(string[] args)
 
 
 
-    if (start.Equals("+"))
+    if (end.Equals("+"))
     {
         if (entries.Keys.LastOrDefault() is string key)
         {
