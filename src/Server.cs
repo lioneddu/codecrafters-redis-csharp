@@ -80,7 +80,7 @@ string _ReadStream(string[] args)
             count += 2;
         }
 
-        while (6 + count > args.Length)
+        while (6 + count < args.Length)
         {
             streamKeys.Add(args[6 + count]);
             count += 2;
