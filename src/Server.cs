@@ -66,33 +66,72 @@ void HandleClient(Socket client)
 
 string _ReadStream(string[] args)
 {
-    string streamKey = args[6];
-    string entryId = args[8];
-    long entryMilliseconds = 0;
-    int entrySequenceId = 0;
-    if (!streamStore.TryGetValue(streamKey, out var entries))
-    {
-        Console.WriteLine($"Stream entries count: {entries?.Count}");
-        return "*0\r\n";
-    }
+    List<string> streamKeys = new List<string>();
+    List<string> entryIds = new List<string>();
 
-    entryMilliseconds = long.Parse(entryId.Split('-')[0]);
-    entrySequenceId = int.Parse(entryId.Split('-')[1]);
+    bool isMultipleStreams = args.Length > 8;
 
-    string nextKey = String.Empty;
-    foreach (var entry in entries)
+    if (isMultipleStreams)
     {
-        string currentEntryId = entry.Key;
-        long currentMilliseconds = long.Parse(currentEntryId.Split('-')[0]);
-        int currentSequenceId = int.Parse(currentEntryId.Split('-')[1]);
-        if ((currentMilliseconds > entryMilliseconds) || (currentMilliseconds == entryMilliseconds && currentSequenceId > entrySequenceId))
+        int count = 0;
+        while (!args[6 + count].Contains("-"))
         {
-            nextKey = entry.Key; 
-            break;
+            streamKeys.Add(args[6 + count]);
+            count += 2;
         }
+
+        while (6 + count > args.Length)
+        {
+            streamKeys.Add(args[6 + count]);
+            count += 2;
+        }
+
     }
-    string queryResult = "*1\r\n" + $"*2\r\n${streamKey.Length}\r\n{streamKey}\r\n*1\r\n" + $"*2\r\n${nextKey.Length}\r\n{nextKey}\r\n*{entries[nextKey].Count}\r\n" + string.Join("", entries[nextKey].Select(v => $"${v.Length}\r\n{v}\r\n"));
-    return queryResult;
+    else
+    {
+        streamKeys.Add(args[6]);
+        entryIds.Add(args[8]);
+    }
+
+    Console.WriteLine($"Reading from stream(s): {string.Join(", ", streamKeys)} with entry ID(s): {string.Join(", ", entryIds)}");
+
+    List<long> millisecondsList = new List<long>();
+    List<int> sequenceIdList = new List<int>();
+
+    millisecondsList = entryIds.Select(entryId => long.Parse(entryId.Split('-')[0])).ToList();
+    sequenceIdList = entryIds.Select(entryId => int.Parse(entryId.Split('-')[1])).ToList();
+
+    List<string> queryResult = new List<string>();
+    foreach (var streamKey in streamKeys)
+    {
+        string nextKey = String.Empty;
+        if (!streamStore.TryGetValue(streamKey, out var entries))
+        {
+            Console.WriteLine($"Stream entries count: {entries?.Count}");
+            return "*0\r\n";
+        }
+        int index = streamKeys.IndexOf(streamKey);
+
+        long entryMilliseconds = millisecondsList[index];
+        int entrySequenceId = sequenceIdList[index];
+
+        foreach (var entry in entries)
+        {
+            string currentEntryId = entry.Key;
+            long currentMilliseconds = long.Parse(currentEntryId.Split('-')[0]);
+            int currentSequenceId = int.Parse(currentEntryId.Split('-')[1]);
+            if ((currentMilliseconds > entryMilliseconds) || (currentMilliseconds == entryMilliseconds && currentSequenceId > entrySequenceId))
+            {
+                nextKey = entry.Key;
+                break;
+            }
+        }
+        string currentQueryResult = $"*2\r\n${streamKey.Length}\r\n{streamKey}\r\n*1\r\n" + $"*2\r\n${nextKey.Length}\r\n{nextKey}\r\n*{entries[nextKey].Count}\r\n" + string.Join("", entries[nextKey].Select(v => $"${v.Length}\r\n{v}\r\n"));
+        queryResult.Add(currentQueryResult);
+    }
+
+    return $"*{queryResult.Count}\r\n" + string.Join("", queryResult);
+
 }
 
 string _QueryStream(string[] args)
@@ -114,7 +153,7 @@ string _QueryStream(string[] args)
 
     if (start.Equals("-"))
     {
-        if(entries.Keys.FirstOrDefault() is string key)
+        if (entries.Keys.FirstOrDefault() is string key)
         {
             startMilliseconds = long.Parse(key.Split('-')[0]);
             startSequenceId = int.Parse(key.Split('-')[1]);
@@ -142,7 +181,7 @@ string _QueryStream(string[] args)
         }
 
     }
-    else if(end.Contains("-"))
+    else if (end.Contains("-"))
     {
         endMilliseconds = long.Parse(end.Split('-')[0]);
         endSequenceId = int.Parse(end.Split('-')[1]);
