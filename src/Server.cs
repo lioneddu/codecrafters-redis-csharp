@@ -77,13 +77,13 @@ string _ReadStream(string[] args)
         while (!args[6 + count].Contains("-"))
         {
             Console.WriteLine("Adding stream key: " + args[6 + count]);
-            Console.WriteLine($"Contains '-': {args[6 + count].Contains("-")}");
+            streamKeys.Add(args[6 + count]);
             count += 2;
         }
 
         while (6 + count < args.Length)
         {
-            streamKeys.Add(args[6 + count]);
+            entryIds.Add(args[6 + count]);
             count += 2;
         }
 
