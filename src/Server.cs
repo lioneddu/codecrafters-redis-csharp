@@ -100,38 +100,48 @@ string _ReadStream(string[] args)
             streamKeys.Add(args[6]);
             entryIds.Add(args[8]);
         }
-    } else if(parameter.Equals("BLOCK", StringComparison.OrdinalIgnoreCase))
+    }
+    else if (parameter.Equals("BLOCK", StringComparison.OrdinalIgnoreCase))
     {
-        // Parse timeout in milliseconds (0 = wait forever)
         double timeoutMs = double.Parse(args[6],
             System.Globalization.CultureInfo.InvariantCulture);
 
-        // The stream key and entry ID follow after STREAMS keyword
-        // Syntax: XREAD BLOCK <ms> STREAMS <key> <id>
-        //         args: [*, $n, XREAD, $n, BLOCK, $n, <ms>, $n, STREAMS, $n, <key>, $n, <id>]
         string streamKey = args[10];
         string entryId = args[12];
 
-        SemaphoreSlim signal = _GetOrCreateStreamSignal(streamKey);
-
-        // Check immediately if entries already exist beyond the requested ID
+        // Check immediately if entries already exist — before touching the semaphore
         lock (lockObj)
         {
             string immediate = _TryReadFromStream(streamKey, entryId);
             if (immediate != null) return immediate;
         }
 
-        // Block: timeout=0 means wait forever, otherwise use ms value + jitter
+        // Create a FRESH semaphore with 0 tokens, registered AFTER the check above.
+        // This way we only catch Release() calls from XADD commands that arrive
+        // strictly after this point — old tokens are discarded.
+        SemaphoreSlim freshSignal = new SemaphoreSlim(0);
+        lock (lockObj)
+        {
+            streamSignals[streamKey] = freshSignal;
+        }
+
+        // Double-check: a XADD might have arrived between the first check and
+        // the semaphore registration above
+        lock (lockObj)
+        {
+            string immediate = _TryReadFromStream(streamKey, entryId);
+            if (immediate != null) return immediate;
+        }
+
         int waitMs = timeoutMs == 0
             ? Timeout.Infinite
-            : Math.Max(1, (int)timeoutMs + 1000);
+            : Math.Max(1, (int)timeoutMs + 500);
 
-        bool signaled = signal.Wait(waitMs);
+        bool signaled = freshSignal.Wait(waitMs);
 
         if (!signaled)
-            return "*-1\r\n"; // Timeout expired, return null array
+            return "*-1\r\n";
 
-        // Re-check after being woken up by XADD
         lock (lockObj)
         {
             string result = _TryReadFromStream(streamKey, entryId);
@@ -139,7 +149,6 @@ string _ReadStream(string[] args)
         }
 
         return "*-1\r\n";
-
     }
 
     Console.WriteLine($"Reading from stream(s): {string.Join(", ", streamKeys)} with entry ID(s): {string.Join(", ", entryIds)}");
