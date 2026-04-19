@@ -91,8 +91,8 @@ string _ReadStream(string[] args)
             break;
         }
     }
-    
-    return _QueryStream(new[] { "", "", "XRANGE", $"${streamKey.Length}", streamKey, $"${nextKey.Length}", nextKey, "$1", "+" });
+    string queryResult = "*1\r\n" + $"*2\r\n${streamKey.Length}\r\n{streamKey}\r\n*1\r\n" + $"*2\r\n${nextKey.Length}\r\n{nextKey}\r\n*{entries[nextKey].Count}\r\n" + string.Join("", entries[nextKey].Select(v => $"${v.Length}\r\n{v}\r\n"));
+    return queryResult;
 }
 
 string _QueryStream(string[] args)
