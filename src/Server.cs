@@ -124,7 +124,7 @@ string _ReadStream(string[] args)
         // Block: timeout=0 means wait forever, otherwise use ms value + jitter
         int waitMs = timeoutMs == 0
             ? Timeout.Infinite
-            : Math.Max(1, (int)timeoutMs + 500);
+            : Math.Max(1, (int)timeoutMs + 1000);
 
         bool signaled = signal.Wait(waitMs);
 
