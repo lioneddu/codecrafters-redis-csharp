@@ -101,7 +101,16 @@ string _QueryStream(string[] args)
 
 
 
-    if (end.Contains("-"))
+    if (start.Equals("+"))
+    {
+        if (entries.Keys.LastOrDefault() is string key)
+        {
+            endMilliseconds = long.Parse(key.Split('-')[0]);
+            endSequenceId = int.Parse(key.Split('-')[1]);
+        }
+
+    }
+    else if(end.Contains("-"))
     {
         endMilliseconds = long.Parse(end.Split('-')[0]);
         endSequenceId = int.Parse(end.Split('-')[1]);
