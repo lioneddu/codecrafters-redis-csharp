@@ -55,12 +55,44 @@ void HandleClient(Socket client)
             "TYPE" => store.ContainsKey(args[4]) ? "+string\r\n" : streamStore.ContainsKey(args[4]) ? "+stream\r\n" : "+none\r\n",
             "XADD" => _AddStream(args),
             "XRANGE" => _QueryStream(args),
+            "XREAD" => _ReadStream(args),
             _ => "-ERR unknown command\r\n"
         };
 
         Console.WriteLine($"Response: {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
     }
+}
+
+string _ReadStream(string[] args)
+{
+    string streamKey = args[6];
+    string entryId = args[8];
+    long entryMilliseconds = 0;
+    int entrySequenceId = 0;
+    if (!streamStore.TryGetValue(streamKey, out var entries))
+    {
+        Console.WriteLine($"Stream entries count: {entries?.Count}");
+        return "*0\r\n";
+    }
+
+    entryMilliseconds = long.Parse(entryId.Split('-')[0]);
+    entrySequenceId = int.Parse(entryId.Split('-')[1]);
+
+    string nextKey = String.Empty;
+    foreach (var entry in entries)
+    {
+        string currentEntryId = entry.Key;
+        long currentMilliseconds = long.Parse(currentEntryId.Split('-')[0]);
+        int currentSequenceId = int.Parse(currentEntryId.Split('-')[1]);
+        if ((currentMilliseconds > entryMilliseconds) || (currentMilliseconds == entryMilliseconds && currentSequenceId > entrySequenceId))
+        {
+            nextKey = entry.Key; 
+            break;
+        }
+    }
+    
+    return _QueryStream(new[] { "", "", "XRANGE", $"${streamKey.Length}", streamKey, $"${nextKey.Length}", nextKey, "$1", "+" });
 }
 
 string _QueryStream(string[] args)
