@@ -60,11 +60,38 @@ void HandleClient(Socket client)
             "XADD" => _AddStream(args),
             "XRANGE" => _QueryStream(args),
             "XREAD" => _ReadStream(args),
+            "INCR" => _IncrValue(args),
             _ => "-ERR unknown command\r\n"
         };
 
         Console.WriteLine($"Response: {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
+    }
+}
+
+string _IncrValue(string[] args)
+{
+    string key = args[4];
+    lock (lockObj)
+    {
+        if (store.TryGetValue(key, out var value))
+        {
+            if (int.TryParse(value.Item1, out int intValue))
+            {
+                intValue++;
+                store[key] = (intValue.ToString(), value.Item2);
+                return $":{intValue}\r\n";
+            }
+            else
+            {
+                return "-ERR value is not an integer\r\n";
+            }
+        }
+        else
+        {
+            store[key] = ("1", DateTime.MaxValue);
+            return ":1\r\n";
+        }
     }
 }
 
