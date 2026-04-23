@@ -18,11 +18,11 @@ Dictionary<string, SemaphoreSlim> listSignals = new();
 // One semaphore per stream key — used to signal XREAD BLOCK waiters
 Dictionary<string, SemaphoreSlim> streamSignals = new();
 
-Queue<string[]> commandQueue = new();
+
 
 object lockObj = new object();
 
-bool isMultiCommandActive = false; 
+
 
 while (true)
 {
@@ -33,7 +33,8 @@ while (true)
 void HandleClient(Socket client)
 {
     byte[] buffer = new byte[1024];
-
+    Queue<string[]> commandQueue = new();
+    bool isMultiCommandActive = false;
     while (true)
     {
         int bytesRead = client.Receive(buffer);
@@ -54,66 +55,68 @@ void HandleClient(Socket client)
         client.Send(Encoding.UTF8.GetBytes(response));
     }
 
-    string _ExecCommand(string[] args)
-    {
-        if (isMultiCommandActive)
-        {
-            isMultiCommandActive = false;
 
-            if (commandQueue.Count == 0)
-            {
-                return "*0\r\n";
-            }
-
-            return _RunQueuedCommands();
-
-        }
-        else
-        {
-            return "-ERR EXEC without MULTI\r\n";
-        }
-    }
-
-    string _RunQueuedCommands()
-    {
-        string response = string.Empty;
-        while (commandQueue.Count > 0)
-        {
-            string[] queuedArgs = commandQueue.Dequeue();
-            string queuedCommand = queuedArgs[2];
-            response += _HandleRequest(store, listStore, streamStore, listSignals, streamSignals, commandQueue, lockObj, isMultiCommandActive, queuedArgs, queuedCommand) + "\r\n";
-        }
-        return response;
-    }
-
-    string _HandleRequest(Dictionary<string, (string, DateTime)> store, Dictionary<string, List<string>> listStore, Dictionary<string, Dictionary<string, List<string>>> streamStore, Dictionary<string, SemaphoreSlim> listSignals, Dictionary<string, SemaphoreSlim> streamSignals, Queue<string[]> commandQueue, object lockObj, bool isMultiCommandActive, string[] args, string command)
-    {
-        string response = command switch
-        {
-            "PING" => "+PONG\r\n",
-            "ECHO" => $"${args[4].Length}\r\n{args[4]}\r\n",
-            "GET" => _GetValue(args),
-            "SET" => _SetValue(args),
-            "RPUSH" => _PushValue(args),
-            "LPUSH" => _PushHeadValue(args),
-            "LRANGE" => _GetRange(args),
-            "LLEN" => _GetLen(args),
-            "LPOP" => _PopValue(args),
-            "BLPOP" => _BlockAndPopValue(args),
-            "TYPE" => store.ContainsKey(args[4]) ? "+string\r\n" : streamStore.ContainsKey(args[4]) ? "+stream\r\n" : "+none\r\n",
-            "XADD" => _AddStream(args),
-            "XRANGE" => _QueryStream(args),
-            "XREAD" => _ReadStream(args),
-            "INCR" => _IncrValue(args),
-            "MULTI" => _MultiCommand(args), // No actual transaction support, just a placeholder response
-            "EXEC" => _ExecCommand(args),
-            _ => "-ERR unknown command\r\n"
-        };
-        return response;
-    }
 }
 
-string _MultiCommand(string[] args)
+string _ExecCommand(string[] args, bool isMultiCommandActive, Queue<string[]> commandQueue, Dictionary<string, (string, DateTime)> store, Dictionary<string, List<string>> listStore, Dictionary<string, Dictionary<string, List<string>>> streamStore, Dictionary<string, SemaphoreSlim> listSignals, Dictionary<string, SemaphoreSlim> streamSignals, object lockObj)
+{
+    if (isMultiCommandActive)
+    {
+        isMultiCommandActive = false;
+
+        if (commandQueue.Count == 0)
+        {
+            return "*0\r\n";
+        }
+
+        return _RunQueuedCommands(store, listStore, streamStore, listSignals, streamSignals, commandQueue, lockObj, isMultiCommandActive);
+
+    }
+    else
+    {
+        return "-ERR EXEC without MULTI\r\n";
+    }
+}
+string _RunQueuedCommands(Dictionary<string, (string, DateTime)> store, Dictionary<string, List<string>> listStore, Dictionary<string, Dictionary<string, List<string>>> streamStore, Dictionary<string, SemaphoreSlim> listSignals, Dictionary<string, SemaphoreSlim> streamSignals, Queue<string[]> commandQueue, object lockObj, bool isMultiCommandActive)
+{
+    string response = string.Empty;
+    while (commandQueue.Count > 0)
+    {
+        string[] queuedArgs = commandQueue.Dequeue();
+        string queuedCommand = queuedArgs[2];
+        response += _HandleRequest(store, listStore, streamStore, listSignals, streamSignals, commandQueue, lockObj, isMultiCommandActive, queuedArgs, queuedCommand) + "\r\n";
+    }
+    return response;
+}
+
+string _HandleRequest(Dictionary<string, (string, DateTime)> store, Dictionary<string, List<string>> listStore, Dictionary<string, Dictionary<string, List<string>>> streamStore, Dictionary<string, SemaphoreSlim> listSignals, Dictionary<string, SemaphoreSlim> streamSignals, Queue<string[]> commandQueue, object lockObj, bool isMultiCommandActive, string[] args, string command)
+{
+    string response = command switch
+    {
+        "PING" => "+PONG\r\n",
+        "ECHO" => $"${args[4].Length}\r\n{args[4]}\r\n",
+        "GET" => _GetValue(args, isMultiCommandActive, commandQueue),
+        "SET" => _SetValue(args, isMultiCommandActive, commandQueue),
+        "RPUSH" => _PushValue(args),
+        "LPUSH" => _PushHeadValue(args),
+        "LRANGE" => _GetRange(args),
+        "LLEN" => _GetLen(args),
+        "LPOP" => _PopValue(args),
+        "BLPOP" => _BlockAndPopValue(args),
+        "TYPE" => store.ContainsKey(args[4]) ? "+string\r\n" : streamStore.ContainsKey(args[4]) ? "+stream\r\n" : "+none\r\n",
+        "XADD" => _AddStream(args),
+        "XRANGE" => _QueryStream(args),
+        "XREAD" => _ReadStream(args),
+        "INCR" => _IncrValue(args, commandQueue, isMultiCommandActive),
+        "MULTI" => _MultiCommand(args, isMultiCommandActive), // No actual transaction support, just a placeholder response
+        "EXEC" => _ExecCommand(args, isMultiCommandActive, commandQueue, store, listStore, streamStore, listSignals, streamSignals, lockObj),
+        _ => "-ERR unknown command\r\n"
+    };
+    return response;
+}
+
+
+string _MultiCommand(string[] args, bool isMultiCommandActive)
 {
     isMultiCommandActive = true;
     return "+OK\r\n";
@@ -123,7 +126,7 @@ string _MultiCommand(string[] args)
 
 
 
-string _IncrValue(string[] args)
+string _IncrValue(string[] args, Queue<string[]> commandQueue, bool isMultiCommandActive)
 {
     string key = args[4];
     lock (lockObj)
@@ -664,7 +667,7 @@ string _GetRange(string[] args)
 }
 
 // GET: retrieves a value, removing it if it has expired
-string _GetValue(string[] args)
+string _GetValue(string[] args, bool isMultiCommandActive, Queue<string[]> commandQueue)
 {
     lock (lockObj)
     {
@@ -687,7 +690,7 @@ string _GetValue(string[] args)
 }
 
 // SET: stores a value with optional EX (seconds) or PX (milliseconds) expiry
-string _SetValue(string[] args)
+string _SetValue(string[] args, bool isMultiCommandActive, Queue<string[]> commandQueue)
 {
     lock (lockObj)
     {
