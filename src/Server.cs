@@ -18,6 +18,8 @@ Dictionary<string, SemaphoreSlim> listSignals = new();
 // One semaphore per stream key — used to signal XREAD BLOCK waiters
 Dictionary<string, SemaphoreSlim> streamSignals = new();
 
+Queue<string[]> commandQueue = new();
+
 object lockObj = new object();
 
 bool isMultiCommandActive = false; 
@@ -46,6 +48,46 @@ void HandleClient(Socket client)
         string command = args[2];
 
         // Route command to the appropriate handler
+        string response = _HandleRequest(store, listStore, streamStore, listSignals, streamSignals, commandQueue, lockObj, isMultiCommandActive, args, command);
+
+        Console.WriteLine($"Response: {response}");
+        client.Send(Encoding.UTF8.GetBytes(response));
+    }
+
+    string _ExecCommand(string[] args)
+    {
+        if (isMultiCommandActive)
+        {
+            isMultiCommandActive = false;
+
+            if (commandQueue.Count == 0)
+            {
+                return "*0\r\n";
+            }
+
+            return _RunQueuedCommands();
+
+        }
+        else
+        {
+            return "-ERR EXEC without MULTI\r\n";
+        }
+    }
+
+    string _RunQueuedCommands()
+    {
+        string response = string.Empty;
+        while (commandQueue.Count > 0)
+        {
+            string[] queuedArgs = commandQueue.Dequeue();
+            string queuedCommand = queuedArgs[2];
+            response += _HandleRequest(store, listStore, streamStore, listSignals, streamSignals, commandQueue, lockObj, isMultiCommandActive, queuedArgs, queuedCommand) + "\r\n";
+        }
+        return response;
+    }
+
+    string _HandleRequest(Dictionary<string, (string, DateTime)> store, Dictionary<string, List<string>> listStore, Dictionary<string, Dictionary<string, List<string>>> streamStore, Dictionary<string, SemaphoreSlim> listSignals, Dictionary<string, SemaphoreSlim> streamSignals, Queue<string[]> commandQueue, object lockObj, bool isMultiCommandActive, string[] args, string command)
+    {
         string response = command switch
         {
             "PING" => "+PONG\r\n",
@@ -67,9 +109,7 @@ void HandleClient(Socket client)
             "EXEC" => _ExecCommand(args),
             _ => "-ERR unknown command\r\n"
         };
-
-        Console.WriteLine($"Response: {response}");
-        client.Send(Encoding.UTF8.GetBytes(response));
+        return response;
     }
 }
 
@@ -79,30 +119,21 @@ string _MultiCommand(string[] args)
     return "+OK\r\n";
 }
 
-string _ExecCommand(string[] args)
-{
-    if (isMultiCommandActive)
-    {
-        _RunQueuedCommands();
-        isMultiCommandActive = false;
-        return "+OK\r\n";
-    }
-    else
-    {
-        return "-ERR EXEC without MULTI\r\n";
-    }
-}
 
-void _RunQueuedCommands()
-{
-    
-}
+
+
 
 string _IncrValue(string[] args)
 {
     string key = args[4];
     lock (lockObj)
     {
+        if (isMultiCommandActive)
+        {
+            commandQueue.Enqueue(args);
+            return "+QUEUED\r\n";
+        }
+
         if (store.TryGetValue(key, out var value))
         {
             if (int.TryParse(value.Item1, out int intValue))
@@ -637,6 +668,13 @@ string _GetValue(string[] args)
 {
     lock (lockObj)
     {
+
+        if (isMultiCommandActive)
+        {
+            commandQueue.Enqueue(args);
+            return "+QUEUED\r\n";
+        }
+
         if (store.TryGetValue(args[4], out (string, DateTime) value))
         {
             if (DateTime.Now > value.Item2 && value.Item2 < DateTime.MaxValue)
@@ -655,6 +693,12 @@ string _SetValue(string[] args)
     {
         try
         {
+            if (isMultiCommandActive)
+            {
+                commandQueue.Enqueue(args);
+                return "+QUEUED\r\n";
+            }
+
             if (args.Length > 8 && args[8].ToUpper() is "EX" or "PX")
             {
                 int delay = int.Parse(args[10]);
