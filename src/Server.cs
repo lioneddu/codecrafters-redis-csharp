@@ -61,6 +61,7 @@ void HandleClient(Socket client)
             "XRANGE" => _QueryStream(args),
             "XREAD" => _ReadStream(args),
             "INCR" => _IncrValue(args),
+            "MULTI" => "+OK\r\n", // No actual transaction support, just a placeholder response
             _ => "-ERR unknown command\r\n"
         };
 
