@@ -20,6 +20,8 @@ Dictionary<string, SemaphoreSlim> streamSignals = new();
 
 object lockObj = new object();
 
+bool isMultiCommandActive = false; 
+
 while (true)
 {
     Socket client = server.AcceptSocket();
@@ -61,13 +63,39 @@ void HandleClient(Socket client)
             "XRANGE" => _QueryStream(args),
             "XREAD" => _ReadStream(args),
             "INCR" => _IncrValue(args),
-            "MULTI" => "+OK\r\n", // No actual transaction support, just a placeholder response
+            "MULTI" => _MultiCommand(args), // No actual transaction support, just a placeholder response
+            "EXEC" => _ExecCommand(args),
             _ => "-ERR unknown command\r\n"
         };
 
         Console.WriteLine($"Response: {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
     }
+}
+
+string _MultiCommand(string[] args)
+{
+    isMultiCommandActive = true;
+    return "+OK\r\n";
+}
+
+string _ExecCommand(string[] args)
+{
+    if (isMultiCommandActive)
+    {
+        _RunQueuedCommands();
+        isMultiCommandActive = false;
+        return "+OK\r\n";
+    }
+    else
+    {
+        return "-ERR EXEC without MULTI\r\n";
+    }
+}
+
+void _RunQueuedCommands()
+{
+    
 }
 
 string _IncrValue(string[] args)
