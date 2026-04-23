@@ -84,7 +84,7 @@ string _IncrValue(string[] args)
             }
             else
             {
-                return "-ERR value is not an integer\r\n";
+                return "-ERR value is not an integer or out of range\r\n";
             }
         }
         else
