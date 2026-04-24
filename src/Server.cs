@@ -86,7 +86,7 @@ string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref bool isMultiComm
         string queuedCommand = queuedArgs[2];
         Console.Write(queuedCommand);
         Console.WriteLine(" with args: " + string.Join(", ", queuedArgs.Skip(3)));
-        responses.Add(_HandleRequest(ref commandQueue, ref isMultiCommandActive, queuedArgs, queuedCommand) + "\r\n");
+        responses.Add(_HandleRequest(ref commandQueue, ref isMultiCommandActive, queuedArgs, queuedCommand));
     }
     return "*" + responses.Count + "\r\n" + string.Join("", responses);
 }
