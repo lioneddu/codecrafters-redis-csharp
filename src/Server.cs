@@ -112,6 +112,7 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
         "INCR" => _IncrValue(args, ref commandQueue, ref isMultiCommandActive),
         "MULTI" => _MultiCommand(args, ref isMultiCommandActive), // No actual transaction support, just a placeholder response
         "EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue),
+        "DISCARD" => _DiscardTransaction(ref commandQueue, ref isMultiCommandActive),
         _ => "-ERR unknown command\r\n"
     };
     return response;
@@ -740,5 +741,20 @@ string _PopValue(string[] args)
         }
 
         return "$-1\r\n";
+    }
+}
+
+string _DiscardTransaction(ref Queue<string[]> commandQueue, ref bool isMultiCommandActive)
+{
+
+    if (isMultiCommandActive)
+    {
+        isMultiCommandActive = false;
+        commandQueue.Clear();
+        return "+OK\r\n";
+    }
+    else
+    {
+        return "-ERR DISCARD without MULTI\r\n";
     }
 }
