@@ -69,7 +69,7 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
             return "*0\r\n";
         }
 
-        return _RunQueuedCommands(store, listStore, streamStore, listSignals, streamSignals, commandQueue, lockObj, isMultiCommandActive);
+        return _RunQueuedCommands(ref commandQueue, ref isMultiCommandActive);
 
     }
     else
@@ -77,7 +77,7 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
         return "-ERR EXEC without MULTI\r\n";
     }
 }
-string _RunQueuedCommands(Dictionary<string, (string, DateTime)> store, Dictionary<string, List<string>> listStore, Dictionary<string, Dictionary<string, List<string>>> streamStore, Dictionary<string, SemaphoreSlim> listSignals, Dictionary<string, SemaphoreSlim> streamSignals, Queue<string[]> commandQueue, object lockObj, bool isMultiCommandActive)
+string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref bool isMultiCommandActive)
 {
     string response = string.Empty;
     while (commandQueue.Count > 0)
