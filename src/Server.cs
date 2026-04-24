@@ -3,8 +3,17 @@ using System.Net.Sockets;
 using System.Text;
 
 Console.WriteLine("Logs from your program will appear here!");
+Console.WriteLine("Starting server...");
+TcpListener server;
+if (args.Length > 0 && args[0] == "--port" && int.TryParse(args[1], out int port))
+{
+    server = new TcpListener(IPAddress.Any, port);
+}
+else
+{
+    server = new TcpListener(IPAddress.Any, 6379);
+}
 
-TcpListener server = new TcpListener(IPAddress.Any, 6379);
 server.Start();
 
 // Shared stores across all clients
@@ -18,11 +27,7 @@ Dictionary<string, SemaphoreSlim> listSignals = new();
 // One semaphore per stream key — used to signal XREAD BLOCK waiters
 Dictionary<string, SemaphoreSlim> streamSignals = new();
 
-
-
 object lockObj = new object();
-
-
 
 while (true)
 {
