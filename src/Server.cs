@@ -144,11 +144,11 @@ string _GetInfo(string[] args)
     string replicationInfo = "\r\n# Replication\r\n" +
                   "role:master\r\n" +
                   "connected_slaves:0\r\n";
-    string info = serverInfo + clientInfo + memoryInfo + replicationInfo;
+    string info = string.Empty;
 
     if (args.Length > 0)
     {
-        string section = args[4].ToUpper();
+        string section = args[4];
         info = section switch
         {
             "server" => serverInfo,
