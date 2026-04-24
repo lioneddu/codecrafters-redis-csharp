@@ -141,9 +141,9 @@ string _GetInfo(string[] args)
     string memoryInfo = "\r\n# Memory\r\n" +
                   $"used_memory:{new Random().Next(10000, 50000)}\r\n" + // Simulated value
                   $"used_memory_human:{new Random().Next(10, 50)}KB\r\n"; // Simulated value
-    string replicationInfo = "\r\n# Replication\r\n" +
-                  "role:master\r\n" +
-                  "connected_slaves:0\r\n";
+    string replicationInfo = $"${"# Replication".Length}\r\n# Replication\r\n" +
+                  $"${"role:master".Length}\r\nrole:master\r\n" +
+                  $"${"connected_slaves:0".Length}\r\nconnected_slaves:0\r\n";
     string info = string.Empty;
 
     if (args.Length > 0)
