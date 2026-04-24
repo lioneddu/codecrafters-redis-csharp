@@ -49,7 +49,7 @@ void HandleClient(Socket client)
         string command = args[2];
 
         // Route command to the appropriate handler
-        string response = _HandleRequest(store, listStore, streamStore, listSignals, streamSignals, commandQueue, lockObj, isMultiCommandActive, args, command);
+        string response = _HandleRequest(ref commandQueue, ref isMultiCommandActive, args, command);
 
         Console.WriteLine($"Response: {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
@@ -58,7 +58,7 @@ void HandleClient(Socket client)
 
 }
 
-string _ExecCommand(string[] args, bool isMultiCommandActive, Queue<string[]> commandQueue, Dictionary<string, (string, DateTime)> store, Dictionary<string, List<string>> listStore, Dictionary<string, Dictionary<string, List<string>>> streamStore, Dictionary<string, SemaphoreSlim> listSignals, Dictionary<string, SemaphoreSlim> streamSignals, object lockObj)
+string _ExecCommand(string[] args, bool isMultiCommandActive, Queue<string[]> commandQueue)
 {
     if (isMultiCommandActive)
     {
@@ -84,12 +84,12 @@ string _RunQueuedCommands(Dictionary<string, (string, DateTime)> store, Dictiona
     {
         string[] queuedArgs = commandQueue.Dequeue();
         string queuedCommand = queuedArgs[2];
-        response += _HandleRequest(store, listStore, streamStore, listSignals, streamSignals, commandQueue, lockObj, isMultiCommandActive, queuedArgs, queuedCommand) + "\r\n";
+        response += _HandleRequest(ref commandQueue, ref isMultiCommandActive, queuedArgs, queuedCommand) + "\r\n";
     }
     return response;
 }
 
-string _HandleRequest(Dictionary<string, (string, DateTime)> store, Dictionary<string, List<string>> listStore, Dictionary<string, Dictionary<string, List<string>>> streamStore, Dictionary<string, SemaphoreSlim> listSignals, Dictionary<string, SemaphoreSlim> streamSignals, Queue<string[]> commandQueue, object lockObj, bool isMultiCommandActive, string[] args, string command)
+string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandActive, string[] args, string command)
 {
     string response = command switch
     {
@@ -109,7 +109,7 @@ string _HandleRequest(Dictionary<string, (string, DateTime)> store, Dictionary<s
         "XREAD" => _ReadStream(args),
         "INCR" => _IncrValue(args, commandQueue, isMultiCommandActive),
         "MULTI" => _MultiCommand(args, isMultiCommandActive), // No actual transaction support, just a placeholder response
-        "EXEC" => _ExecCommand(args, isMultiCommandActive, commandQueue, store, listStore, streamStore, listSignals, streamSignals, lockObj),
+        "EXEC" => _ExecCommand(args, isMultiCommandActive, commandQueue),
         _ => "-ERR unknown command\r\n"
     };
     return response;
