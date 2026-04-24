@@ -79,14 +79,16 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
 }
 string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref bool isMultiCommandActive)
 {
-    string response = string.Empty;
+    List<string> responses = new List<string>();
     while (commandQueue.Count > 0)
     {
         string[] queuedArgs = commandQueue.Dequeue();
         string queuedCommand = queuedArgs[2];
-        response += _HandleRequest(ref commandQueue, ref isMultiCommandActive, queuedArgs, queuedCommand) + "\r\n";
+        Console.Write(queuedCommand);
+        Console.WriteLine(" with args: " + string.Join(", ", queuedArgs.Skip(3)));
+        responses.Add(_HandleRequest(ref commandQueue, ref isMultiCommandActive, queuedArgs, queuedCommand) + "\r\n");
     }
-    return response;
+    return "*" + responses.Count + "\r\n" + string.Join("", responses);
 }
 
 string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandActive, string[] args, string command)
