@@ -58,7 +58,7 @@ void HandleClient(Socket client)
 
 }
 
-string _ExecCommand(string[] args, bool isMultiCommandActive, Queue<string[]> commandQueue)
+string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue)
 {
     if (isMultiCommandActive)
     {
@@ -95,8 +95,8 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
     {
         "PING" => "+PONG\r\n",
         "ECHO" => $"${args[4].Length}\r\n{args[4]}\r\n",
-        "GET" => _GetValue(args, isMultiCommandActive, commandQueue),
-        "SET" => _SetValue(args, isMultiCommandActive, commandQueue),
+        "GET" => _GetValue(args, ref isMultiCommandActive, ref commandQueue),
+        "SET" => _SetValue(args, ref isMultiCommandActive, ref commandQueue),
         "RPUSH" => _PushValue(args),
         "LPUSH" => _PushHeadValue(args),
         "LRANGE" => _GetRange(args),
@@ -107,16 +107,16 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
         "XADD" => _AddStream(args),
         "XRANGE" => _QueryStream(args),
         "XREAD" => _ReadStream(args),
-        "INCR" => _IncrValue(args, commandQueue, isMultiCommandActive),
-        "MULTI" => _MultiCommand(args, isMultiCommandActive), // No actual transaction support, just a placeholder response
-        "EXEC" => _ExecCommand(args, isMultiCommandActive, commandQueue),
+        "INCR" => _IncrValue(args, ref commandQueue, ref isMultiCommandActive),
+        "MULTI" => _MultiCommand(args, ref isMultiCommandActive), // No actual transaction support, just a placeholder response
+        "EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue),
         _ => "-ERR unknown command\r\n"
     };
     return response;
 }
 
 
-string _MultiCommand(string[] args, bool isMultiCommandActive)
+string _MultiCommand(string[] args, ref bool isMultiCommandActive)
 {
     isMultiCommandActive = true;
     return "+OK\r\n";
@@ -126,7 +126,7 @@ string _MultiCommand(string[] args, bool isMultiCommandActive)
 
 
 
-string _IncrValue(string[] args, Queue<string[]> commandQueue, bool isMultiCommandActive)
+string _IncrValue(string[] args, ref Queue<string[]> commandQueue, ref bool isMultiCommandActive)
 {
     string key = args[4];
     lock (lockObj)
@@ -667,7 +667,7 @@ string _GetRange(string[] args)
 }
 
 // GET: retrieves a value, removing it if it has expired
-string _GetValue(string[] args, bool isMultiCommandActive, Queue<string[]> commandQueue)
+string _GetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue)
 {
     lock (lockObj)
     {
@@ -690,7 +690,7 @@ string _GetValue(string[] args, bool isMultiCommandActive, Queue<string[]> comma
 }
 
 // SET: stores a value with optional EX (seconds) or PX (milliseconds) expiry
-string _SetValue(string[] args, bool isMultiCommandActive, Queue<string[]> commandQueue)
+string _SetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue)
 {
     lock (lockObj)
     {
