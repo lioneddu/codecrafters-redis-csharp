@@ -130,18 +130,18 @@ string _GetInfo(string[] args)
     Console.WriteLine("Args length: " + args.Length);
     Console.WriteLine("Requested section: " + (args.Length > 4 ? args[4] : "all"));
 
-    string serverInfo = "# Server\r\n" +
+    string serverInfo = 
                   "redis_version:0.1.0\r\n" +
                   "redis_mode:standalone\r\n" +
                   "os:Unix\r\n" +
                   "arch_bits:64\r\n" +
                   "multiplexing_api:epoll\r\n";
-    string clientInfo = "\r\n# Clients\r\n" +
+    string clientInfo = 
                   $"connected_clients:{new Random().Next(1, 10)}\r\n"; // Simulated value
-    string memoryInfo = "\r\n# Memory\r\n" +
+    string memoryInfo = 
                   $"used_memory:{new Random().Next(10000, 50000)}\r\n" + // Simulated value
                   $"used_memory_human:{new Random().Next(10, 50)}KB\r\n"; // Simulated value
-    string replicationInfo = $"${"# Replication".Length}\r\n# Replication\r\n" +
+    string replicationInfo = 
                   $"${"role:master".Length}\r\nrole:master\r\n" +
                   $"${"connected_slaves:0".Length}\r\nconnected_slaves:0\r\n";
     string info = string.Empty;
