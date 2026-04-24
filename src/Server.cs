@@ -118,11 +118,48 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
         "MULTI" => _MultiCommand(args, ref isMultiCommandActive), // No actual transaction support, just a placeholder response
         "EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue),
         "DISCARD" => _DiscardTransaction(ref commandQueue, ref isMultiCommandActive),
+        "INFO" => _GetInfo(args),
         _ => "-ERR unknown command\r\n"
     };
     return response;
 }
 
+string _GetInfo(string[] args)
+{
+    Console.WriteLine("Generating INFO response");
+    Console.WriteLine("Args length: " + args.Length);
+    Console.WriteLine("Requested section: " + (args.Length > 4 ? args[4] : "all"));
+
+    string serverInfo = "# Server\r\n" +
+                  "redis_version:0.1.0\r\n" +
+                  "redis_mode:standalone\r\n" +
+                  "os:Unix\r\n" +
+                  "arch_bits:64\r\n" +
+                  "multiplexing_api:epoll\r\n";
+    string clientInfo = "\r\n# Clients\r\n" +
+                  $"connected_clients:{new Random().Next(1, 10)}\r\n"; // Simulated value
+    string memoryInfo = "\r\n# Memory\r\n" +
+                  $"used_memory:{new Random().Next(10000, 50000)}\r\n" + // Simulated value
+                  $"used_memory_human:{new Random().Next(10, 50)}KB\r\n"; // Simulated value
+    string replicationInfo = "\r\n# Replication\r\n" +
+                  "role:master\r\n" +
+                  "connected_slaves:0\r\n";
+    string info = serverInfo + clientInfo + memoryInfo + replicationInfo;
+
+    if (args.Length > 0)
+    {
+        string section = args[4].ToUpper();
+        info = section switch
+        {
+            "server" => serverInfo,
+            "clients" => clientInfo,
+            "memory" => memoryInfo,
+            "replication" => replicationInfo,
+            _ => info
+        };
+    }
+    return info;
+}
 
 string _MultiCommand(string[] args, ref bool isMultiCommandActive)
 {
