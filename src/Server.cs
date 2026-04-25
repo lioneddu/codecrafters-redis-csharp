@@ -165,11 +165,11 @@ string _GetInfo(string[] args)
     string memoryInfo = 
                   $"used_memory:{new Random().Next(10000, 50000)}\r\n" + // Simulated value
                   $"used_memory_human:{new Random().Next(10, 50)}KB\r\n"; // Simulated value
-    string replicationInfo = 
+    string replicationInfo =
                   $"${$"role:{role}".Length}\r\nrole:{role}\r\n" +
                   $"${$"master_replid:{masterReplid}".Length}\r\nmaster_replid:{masterReplid}\r\n" +
-                  $"${$"master_repl_offset:{masterReplOffset}".Length}\r\nmaster_repl_offset:{masterReplOffset}\r\n" +
-                  $"${"connected_slaves:0".Length}\r\nconnected_slaves:0\r\n";
+                  $"${$"master_repl_offset:{masterReplOffset}".Length}\r\nmaster_repl_offset:{masterReplOffset}\r\n";
+                  //$"${"connected_slaves:0".Length}\r\nconnected_slaves:0\r\n";
     string info = string.Empty;
 
     if (args.Length > 0)
