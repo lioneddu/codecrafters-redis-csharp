@@ -5,13 +5,26 @@ using System.Text;
 Console.WriteLine("Logs from your program will appear here!");
 Console.WriteLine("Starting server...");
 TcpListener server;
+string masterHost = args[3].Split(" ")[0];
+string masterPort = args[3].Split(" ")[1];
+string role = "master";
+
 if (args.Length > 0 && args[0] == "--port" && int.TryParse(args[1], out int port))
 {
     server = new TcpListener(IPAddress.Any, port);
+    Console.WriteLine($"Specified port: {port}");
 }
 else
 {
     server = new TcpListener(IPAddress.Any, 6379);
+    Console.WriteLine("Using default port: 6379");
+}
+
+if(args.Length > 2 && args[2] == "--replicaof")
+{
+    masterHost = args[3].Split(" ")[0];
+    masterPort = args[3].Split(" ")[1];
+    role = "slave";
 }
 
 server.Start();
@@ -142,7 +155,7 @@ string _GetInfo(string[] args)
                   $"used_memory:{new Random().Next(10000, 50000)}\r\n" + // Simulated value
                   $"used_memory_human:{new Random().Next(10, 50)}KB\r\n"; // Simulated value
     string replicationInfo = 
-                  $"${"role:master".Length}\r\nrole:master\r\n" +
+                  $"${$"role:{role}".Length}\r\nrole:{role}\r\n" +
                   $"${"connected_slaves:0".Length}\r\nconnected_slaves:0\r\n";
     string info = string.Empty;
 
