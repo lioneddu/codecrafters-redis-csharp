@@ -246,6 +246,7 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
         "EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue),
         "DISCARD" => _DiscardTransaction(ref commandQueue, ref isMultiCommandActive),
         "INFO" => _GetInfo(args),
+        "REPLCONF" => BuildSimpleString("OK"),         // REPLCONF is sent by replicas during handshake — always acknowledge
         _ => BuildError("unknown command")
     };
     return response;
