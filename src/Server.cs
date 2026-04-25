@@ -7,6 +7,8 @@ Console.WriteLine("Starting server...");
 TcpListener server;
 string masterHost = string.Empty;
 string masterPort = string.Empty;
+string masterReplid = string.Empty;
+string masterReplOffset = string.Empty;
 string role = "master";
 if (args != null && args.Length > 0)
 {
@@ -31,6 +33,8 @@ if (args != null && args.Length > 0)
 else
 {
     server = new TcpListener(IPAddress.Any, 6379);
+    masterReplid = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
+    masterReplOffset = "0";
     Console.WriteLine("Using default port: 6379");
 }
 
@@ -163,6 +167,8 @@ string _GetInfo(string[] args)
                   $"used_memory_human:{new Random().Next(10, 50)}KB\r\n"; // Simulated value
     string replicationInfo = 
                   $"${$"role:{role}".Length}\r\nrole:{role}\r\n" +
+                  $"${$"master_replid:{masterReplid}".Length}\r\nmaster_replid:{masterReplid}\r\n" +
+                  $"${$"master_repl_offset:{masterReplOffset}".Length}\r\nmaster_repl_offset:{masterReplOffset}\r\n" +
                   $"${"connected_slaves:0".Length}\r\nconnected_slaves:0\r\n";
     string info = string.Empty;
 
