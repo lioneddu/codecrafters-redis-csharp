@@ -8,7 +8,7 @@ TcpListener server;
 string masterHost = args[3].Split(" ")[0];
 string masterPort = args[3].Split(" ")[1];
 string role = "master";
-if (args.Length > 0)
+if (args != null && args.Length > 0)
 {
     if (args[0] == "--port" && int.TryParse(args[1], out int port))
     {
