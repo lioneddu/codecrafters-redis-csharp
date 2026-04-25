@@ -486,12 +486,13 @@ string _ReadStream(string[] args)
             }
         }
 
-        // *2 [ streamKey, *1 [ *2 [ entryId, *N fields ] ] ]
+        // Structure: *2 [ streamKey, *1 [ *2 [ entryId, *N fields ] ] ]
+        // fields is already a *N array — do NOT wrap it again
         string fieldValues = BuildRespArrayRaw(
             entries[nextKey].Select(v => BuildBulkString(v)));
 
         string entryBlock =
-            $"*2\r\n{BuildBulkString(nextKey)}{BuildRespArrayRaw([fieldValues])}";
+            $"*2\r\n{BuildBulkString(nextKey)}{fieldValues}";
 
         string currentQueryResult =
             $"*2\r\n{BuildBulkString(streamKey)}*1\r\n{entryBlock}";
@@ -519,11 +520,12 @@ string? _TryReadFromStream(string streamKey, string entryId)
 
         if (curMs > reqMs || (curMs == reqMs && curSeq > reqSeq))
         {
-            // *1 [ *2 [ streamKey, *1 [ *2 [ entryId, *N fields ] ] ] ]
+            // Structure: *1 [ *2 [ streamKey, *1 [ *2 [ entryId, *N fields ] ] ] ]
+            // fields is already a *N array — do NOT wrap it again
             string fields = BuildRespArrayRaw(
                 entry.Value.Select(v => BuildBulkString(v)));
             string entryBlock =
-                $"*2\r\n{BuildBulkString(entry.Key)}{BuildRespArrayRaw([fields])}";
+                $"*2\r\n{BuildBulkString(entry.Key)}{fields}";
             return $"*1\r\n*2\r\n{BuildBulkString(streamKey)}*1\r\n{entryBlock}";
         }
     }
