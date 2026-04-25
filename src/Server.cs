@@ -1,6 +1,8 @@
+using System.Collections.ObjectModel;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Xml.Linq;
 
 Console.WriteLine("Logs from your program will appear here!");
 Console.WriteLine("Starting server...");
@@ -247,10 +249,25 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
         "DISCARD" => _DiscardTransaction(ref commandQueue, ref isMultiCommandActive),
         "INFO" => _GetInfo(args),
         "REPLCONF" => BuildSimpleString("OK"),         // REPLCONF is sent by replicas during handshake — always acknowledge
-        "PSYNC" => BuildSimpleString($"FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0"), // PSYNC is sent by replicas during handshake — reply with a dummy FULLRESYNC
+        "PSYNC" => BuildSimpleString($"FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0") + _BuildRDBFile(), // PSYNC is sent by replicas during handshake — reply with a dummy FULLRESYNC
         _ => BuildError("unknown command")
     };
     return response;
+}
+
+string _BuildRDBFile()
+{
+    string hexText = "524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa08616f662d62617365c000fff06e3bfec0ff5aa2";
+
+    byte[] bytes = new byte[hexText.Length / 2];
+    for (int i = 0; i < hexText.Length; i += 2)
+    {
+        byte bin = BitConverter.GetBytes(Convert.ToInt32(hexText.Substring(i, 2), 16))[0];
+        bytes[i / 2] = bin;
+    }
+    string rdb = Encoding.UTF8.GetString(bytes);
+
+    return "$" + rdb.Length + "\r\n" + rdb;
 }
 
 // ─── INFO ────────────────────────────────────────────────────────────────────
