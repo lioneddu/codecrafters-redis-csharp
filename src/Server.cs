@@ -5,8 +5,8 @@ using System.Text;
 Console.WriteLine("Logs from your program will appear here!");
 Console.WriteLine("Starting server...");
 TcpListener server;
-string masterHost = args[3].Split(" ")[0];
-string masterPort = args[3].Split(" ")[1];
+string masterHost = string.Empty;
+string masterPort = string.Empty;
 string role = "master";
 if (args != null && args.Length > 0)
 {
