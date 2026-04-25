@@ -247,6 +247,7 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
         "DISCARD" => _DiscardTransaction(ref commandQueue, ref isMultiCommandActive),
         "INFO" => _GetInfo(args),
         "REPLCONF" => BuildSimpleString("OK"),         // REPLCONF is sent by replicas during handshake — always acknowledge
+        "PSYNC" => BuildSimpleString($"FULLRESYNC {masterReplid} {masterReplOffset}"), // PSYNC is sent by replicas during handshake — reply with a dummy FULLRESYNC
         _ => BuildError("unknown command")
     };
     return response;
