@@ -267,7 +267,7 @@ string _BuildRDBFile()
     }
     string rdb = Encoding.UTF8.GetString(bytes);
 
-    return "$" + rdb.Length + "\r\n" + rdb;
+    return "$" + bytes.Length + "\r\n" + rdb;
 }
 
 // ─── INFO ────────────────────────────────────────────────────────────────────
