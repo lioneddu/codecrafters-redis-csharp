@@ -53,11 +53,108 @@ Dictionary<string, SemaphoreSlim> streamSignals = new();
 
 object lockObj = new object();
 
+if (role == "slave")
+{
+    Task.Run(() => _ConnectToMaster(masterHost, masterPort));
+}
+
+async Task _ConnectToMaster(string masterHost, string masterPort)
+{
+    Console.WriteLine($"Connecting to master at {masterHost}:{masterPort}...");
+
+    using TcpClient tcpClient = new TcpClient();
+    await tcpClient.ConnectAsync(masterHost, int.Parse(masterPort));
+
+    NetworkStream stream = tcpClient.GetStream();
+    byte[] readBuffer = new byte[1024];
+
+    // Helper: send a raw RESP string and wait for a response
+    async Task<string> SendAndReceive(string message)
+    {
+        byte[] data = Encoding.UTF8.GetBytes(message);
+        await stream.WriteAsync(data);
+        int n = await stream.ReadAsync(readBuffer);
+        return Encoding.UTF8.GetString(readBuffer, 0, n);
+    }
+
+    // Step 1: Send PING as a RESP array
+    // Expected response: +PONG
+    string pong = await SendAndReceive(BuildRespArray("PING"));
+    Console.WriteLine($"Master replied to PING: {pong.Trim()}");
+
+    // Step 2a: Send REPLCONF listening-port <our port>
+    // Tells the master which port we are listening on
+    string listeningPort = /* ricava la porta dal listener */
+        server.LocalEndpoint.ToString()!.Split(':')[1];
+    string replconf1 = await SendAndReceive(BuildRespArray("REPLCONF", "listening-port", listeningPort));
+    Console.WriteLine($"Master replied to REPLCONF 1: {replconf1.Trim()}");
+
+    // Step 2b: Send REPLCONF capa psync2
+    // Announces our supported capabilities to the master
+    string replconf2 = await SendAndReceive(BuildRespArray("REPLCONF", "capa", "psync2"));
+    Console.WriteLine($"Master replied to REPLCONF 2: {replconf2.Trim()}");
+
+    // Step 3: Send PSYNC ? -1
+    // We don't have a replication ID yet, so we use ? and offset -1
+    // The master will reply: +FULLRESYNC <replid> <offset>
+    string psync = await SendAndReceive(BuildRespArray("PSYNC", "?", "-1"));
+    Console.WriteLine($"Master replied to PSYNC: {psync.Trim()}");
+
+    // TODO (next steps): read the RDB snapshot from master, then
+    // continuously receive and apply replication commands
+    Console.WriteLine("Handshake complete. Waiting for replication stream...");
+    while (tcpClient.Connected)
+    {
+        await Task.Delay(1000); // Keep the task alive (placeholder)
+    }
+}
+
 while (true)
 {
     Socket client = server.AcceptSocket();
     Task.Run(() => HandleClient(client));
 }
+
+// ─── RESP serialization helpers ────────────────────────────────────────────
+
+// Encodes a single bulk string: $<len>\r\n<value>\r\n
+// Use for any single string value returned to the client
+string BuildBulkString(string value) =>
+    $"${value.Length}\r\n{value}\r\n";
+
+// Encodes a null bulk string: $-1\r\n (key not found / nil result)
+string BuildNullBulkString() => "$-1\r\n";
+
+// Encodes an integer reply: :<value>\r\n
+string BuildInteger(int value) => $":{value}\r\n";
+
+// Encodes a simple string (status reply): +<value>\r\n
+string BuildSimpleString(string value) => $"+{value}\r\n";
+
+// Encodes an error reply: -ERR <message>\r\n
+string BuildError(string message) => $"-ERR {message}\r\n";
+
+// Encodes a RESP array from an arbitrary number of string parts.
+// Each part is encoded as a bulk string inside the array.
+// Used both for building server responses and for client-side commands (handshake).
+string BuildRespArray(params string[] parts)
+{
+    var sb = new StringBuilder();
+    sb.Append($"*{parts.Length}\r\n");
+    foreach (string part in parts)
+        sb.Append(BuildBulkString(part));
+    return sb.ToString();
+}
+
+// Encodes a RESP array of already-serialized RESP elements (used when
+// the array items are themselves arrays or bulk strings built elsewhere)
+string BuildRespArrayRaw(IEnumerable<string> rawItems)
+{
+    var items = rawItems.ToList();
+    return $"*{items.Count}\r\n" + string.Join("", items);
+}
+
+// ─── Client handler ─────────────────────────────────────────────────────────
 
 void HandleClient(Socket client)
 {
@@ -83,9 +180,9 @@ void HandleClient(Socket client)
         Console.WriteLine($"Response: {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
     }
-
-
 }
+
+// ─── Transaction helpers ────────────────────────────────────────────────────
 
 string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue)
 {
@@ -93,21 +190,21 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
     {
         isMultiCommandActive = false;
 
+        // Return empty array when the transaction queue was empty
         if (commandQueue.Count == 0)
-        {
             return "*0\r\n";
-        }
 
         return _RunQueuedCommands(ref commandQueue, ref isMultiCommandActive);
-
     }
     else
     {
-        return "-ERR EXEC without MULTI\r\n";
+        return BuildError("EXEC without MULTI");
     }
 }
+
 string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref bool isMultiCommandActive)
 {
+    // Execute every queued command and collect their individual responses
     List<string> responses = new List<string>();
     while (commandQueue.Count > 0)
     {
@@ -117,15 +214,17 @@ string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref bool isMultiComm
         Console.WriteLine(" with args: " + string.Join(", ", queuedArgs.Skip(3)));
         responses.Add(_HandleRequest(ref commandQueue, ref isMultiCommandActive, queuedArgs, queuedCommand));
     }
-    return "*" + responses.Count + "\r\n" + string.Join("", responses);
+    return BuildRespArrayRaw(responses);
 }
+
+// ─── Command dispatcher ──────────────────────────────────────────────────────
 
 string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandActive, string[] args, string command)
 {
     string response = command switch
     {
-        "PING" => "+PONG\r\n",
-        "ECHO" => $"${args[4].Length}\r\n{args[4]}\r\n",
+        "PING" => BuildSimpleString("PONG"),
+        "ECHO" => BuildBulkString(args[4]),
         "GET" => _GetValue(args, ref isMultiCommandActive, ref commandQueue),
         "SET" => _SetValue(args, ref isMultiCommandActive, ref commandQueue),
         "RPUSH" => _PushValue(args),
@@ -134,19 +233,25 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
         "LLEN" => _GetLen(args),
         "LPOP" => _PopValue(args),
         "BLPOP" => _BlockAndPopValue(args),
-        "TYPE" => store.ContainsKey(args[4]) ? "+string\r\n" : streamStore.ContainsKey(args[4]) ? "+stream\r\n" : "+none\r\n",
+        "TYPE" => store.ContainsKey(args[4])
+                    ? BuildSimpleString("string")
+                    : streamStore.ContainsKey(args[4])
+                        ? BuildSimpleString("stream")
+                        : BuildSimpleString("none"),
         "XADD" => _AddStream(args),
         "XRANGE" => _QueryStream(args),
         "XREAD" => _ReadStream(args),
         "INCR" => _IncrValue(args, ref commandQueue, ref isMultiCommandActive),
-        "MULTI" => _MultiCommand(args, ref isMultiCommandActive), // No actual transaction support, just a placeholder response
+        "MULTI" => _MultiCommand(args, ref isMultiCommandActive),
         "EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue),
         "DISCARD" => _DiscardTransaction(ref commandQueue, ref isMultiCommandActive),
         "INFO" => _GetInfo(args),
-        _ => "-ERR unknown command\r\n"
+        _ => BuildError("unknown command")
     };
     return response;
 }
+
+// ─── INFO ────────────────────────────────────────────────────────────────────
 
 string _GetInfo(string[] args)
 {
@@ -154,22 +259,26 @@ string _GetInfo(string[] args)
     Console.WriteLine("Args length: " + args.Length);
     Console.WriteLine("Requested section: " + (args.Length > 4 ? args[4] : "all"));
 
-    string serverInfo = 
-                  "redis_version:0.1.0\r\n" +
-                  "redis_mode:standalone\r\n" +
-                  "os:Unix\r\n" +
-                  "arch_bits:64\r\n" +
-                  "multiplexing_api:epoll\r\n";
-    string clientInfo = 
-                  $"connected_clients:{new Random().Next(1, 10)}\r\n"; // Simulated value
-    string memoryInfo = 
-                  $"used_memory:{new Random().Next(10000, 50000)}\r\n" + // Simulated value
-                  $"used_memory_human:{new Random().Next(10, 50)}KB\r\n"; // Simulated value
+    string serverInfo =
+        "redis_version:0.1.0\r\n" +
+        "redis_mode:standalone\r\n" +
+        "os:Unix\r\n" +
+        "arch_bits:64\r\n" +
+        "multiplexing_api:epoll\r\n";
+
+    string clientInfo =
+        $"connected_clients:{new Random().Next(1, 10)}\r\n"; // Simulated value
+
+    string memoryInfo =
+        $"used_memory:{new Random().Next(10000, 50000)}\r\n" +    // Simulated value
+        $"used_memory_human:{new Random().Next(10, 50)}KB\r\n";   // Simulated value
+
+    // Build each replication field as its own bulk string, then concatenate
     string replicationInfo =
-                  $"${$"role:{role}".Length}\r\nrole:{role}\r\n" +
-                  $"${$"master_replid:{masterReplid}".Length}\r\nmaster_replid:{masterReplid}\r\n" +
-                  $"${$"master_repl_offset:{masterReplOffset}".Length}\r\nmaster_repl_offset:{masterReplOffset}\r\n";
-                  //$"${"connected_slaves:0".Length}\r\nconnected_slaves:0\r\n";
+        BuildBulkString($"role:{role}") +
+        BuildBulkString($"master_replid:{masterReplid}") +
+        BuildBulkString($"master_repl_offset:{masterReplOffset}");
+
     string info = string.Empty;
 
     if (args.Length > 0)
@@ -180,32 +289,49 @@ string _GetInfo(string[] args)
             "server" => serverInfo,
             "clients" => clientInfo,
             "memory" => memoryInfo,
-            "replication" => $"${replicationInfo.Length}\r\n{replicationInfo}\r\n",
+            "replication" => BuildBulkString(replicationInfo),
             _ => info
         };
     }
     return info;
 }
 
+// ─── MULTI / EXEC / DISCARD ──────────────────────────────────────────────────
+
+// MULTI: opens a transaction block; subsequent commands are queued
 string _MultiCommand(string[] args, ref bool isMultiCommandActive)
 {
     isMultiCommandActive = true;
-    return "+OK\r\n";
+    return BuildSimpleString("OK");
 }
 
+// DISCARD: aborts the current transaction and clears the queue
+string _DiscardTransaction(ref Queue<string[]> commandQueue, ref bool isMultiCommandActive)
+{
+    if (isMultiCommandActive)
+    {
+        isMultiCommandActive = false;
+        commandQueue.Clear();
+        return BuildSimpleString("OK");
+    }
+    else
+    {
+        return BuildError("DISCARD without MULTI");
+    }
+}
 
-
-
+// ─── INCR ────────────────────────────────────────────────────────────────────
 
 string _IncrValue(string[] args, ref Queue<string[]> commandQueue, ref bool isMultiCommandActive)
 {
     string key = args[4];
     lock (lockObj)
     {
+        // Queue the command if inside a MULTI block
         if (isMultiCommandActive)
         {
             commandQueue.Enqueue(args);
-            return "+QUEUED\r\n";
+            return BuildSimpleString("QUEUED");
         }
 
         if (store.TryGetValue(key, out var value))
@@ -214,20 +340,23 @@ string _IncrValue(string[] args, ref Queue<string[]> commandQueue, ref bool isMu
             {
                 intValue++;
                 store[key] = (intValue.ToString(), value.Item2);
-                return $":{intValue}\r\n";
+                return BuildInteger(intValue);
             }
             else
             {
-                return "-ERR value is not an integer or out of range\r\n";
+                return BuildError("value is not an integer or out of range");
             }
         }
         else
         {
+            // Key did not exist — initialise it to 1
             store[key] = ("1", DateTime.MaxValue);
-            return ":1\r\n";
+            return BuildInteger(1);
         }
     }
 }
+
+// ─── XREAD ──────────────────────────────────────────────────────────────────
 
 string _ReadStream(string[] args)
 {
@@ -254,7 +383,6 @@ string _ReadStream(string[] args)
                 entryIds.Add(args[6 + count]);
                 count += 2;
             }
-
         }
         else
         {
@@ -270,8 +398,8 @@ string _ReadStream(string[] args)
         string streamKey = args[10];
         string entryId = args[12];
 
-        // Special case: "$" means "only entries added after this XREAD command"
-        // Use the last entry ID in the stream as the baseline, or "0-0" if empty
+        // "$" means "only entries added after this XREAD call" —
+        // use the last existing entry ID as the baseline
         if (entryId == "$")
         {
             lock (lockObj)
@@ -282,24 +410,23 @@ string _ReadStream(string[] args)
             }
         }
 
-        // Check immediately if entries already exist — before touching the semaphore
+        // Check immediately before touching the semaphore
         lock (lockObj)
         {
             string immediate = _TryReadFromStream(streamKey, entryId);
             if (immediate != null) return immediate;
         }
 
-        // Create a FRESH semaphore with 0 tokens, registered AFTER the check above.
-        // This way we only catch Release() calls from XADD commands that arrive
-        // strictly after this point — old tokens are discarded.
+        // Register a fresh semaphore AFTER the check so we only catch
+        // Release() calls from XADD commands that arrive strictly after this point
         SemaphoreSlim freshSignal = new SemaphoreSlim(0);
         lock (lockObj)
         {
             streamSignals[streamKey] = freshSignal;
         }
 
-        // Double-check: a XADD might have arrived between the first check and
-        // the semaphore registration above
+        // Double-check: an XADD might have slipped in between the first check
+        // and the semaphore registration
         lock (lockObj)
         {
             string immediate = _TryReadFromStream(streamKey, entryId);
@@ -324,45 +451,55 @@ string _ReadStream(string[] args)
         return "*-1\r\n";
     }
 
-    Console.WriteLine($"Reading from stream(s): {string.Join(", ", streamKeys)} with entry ID(s): {string.Join(", ", entryIds)}");
+    Console.WriteLine($"Reading from stream(s): {string.Join(", ", streamKeys)} " +
+                      $"with entry ID(s): {string.Join(", ", entryIds)}");
 
-    List<long> millisecondsList = new List<long>();
-    List<int> sequenceIdList = new List<int>();
-
-    millisecondsList = entryIds.Select(entryId => long.Parse(entryId.Split('-')[0])).ToList();
-    sequenceIdList = entryIds.Select(entryId => int.Parse(entryId.Split('-')[1])).ToList();
+    List<long> millisecondsList = entryIds
+        .Select(id => long.Parse(id.Split('-')[0]))
+        .ToList();
+    List<int> sequenceIdList = entryIds
+        .Select(id => int.Parse(id.Split('-')[1]))
+        .ToList();
 
     List<string> queryResult = new List<string>();
     foreach (var streamKey in streamKeys)
     {
-        string nextKey = String.Empty;
         if (!streamStore.TryGetValue(streamKey, out var entries))
         {
             Console.WriteLine($"Stream entries count: {entries?.Count}");
             return "*0\r\n";
         }
-        int index = streamKeys.IndexOf(streamKey);
 
+        int index = streamKeys.IndexOf(streamKey);
         long entryMilliseconds = millisecondsList[index];
         int entrySequenceId = sequenceIdList[index];
 
+        string nextKey = string.Empty;
         foreach (var entry in entries)
         {
-            string currentEntryId = entry.Key;
-            long currentMilliseconds = long.Parse(currentEntryId.Split('-')[0]);
-            int currentSequenceId = int.Parse(currentEntryId.Split('-')[1]);
-            if ((currentMilliseconds > entryMilliseconds) || (currentMilliseconds == entryMilliseconds && currentSequenceId > entrySequenceId))
+            long curMs = long.Parse(entry.Key.Split('-')[0]);
+            int curSeq = int.Parse(entry.Key.Split('-')[1]);
+            if (curMs > entryMilliseconds || (curMs == entryMilliseconds && curSeq > entrySequenceId))
             {
                 nextKey = entry.Key;
                 break;
             }
         }
-        string currentQueryResult = $"*2\r\n${streamKey.Length}\r\n{streamKey}\r\n*1\r\n" + $"*2\r\n${nextKey.Length}\r\n{nextKey}\r\n*{entries[nextKey].Count}\r\n" + string.Join("", entries[nextKey].Select(v => $"${v.Length}\r\n{v}\r\n"));
+
+        // *2 [ streamKey, *1 [ *2 [ entryId, *N fields ] ] ]
+        string fieldValues = BuildRespArrayRaw(
+            entries[nextKey].Select(v => BuildBulkString(v)));
+
+        string entryBlock =
+            $"*2\r\n{BuildBulkString(nextKey)}{BuildRespArrayRaw([fieldValues])}";
+
+        string currentQueryResult =
+            $"*2\r\n{BuildBulkString(streamKey)}*1\r\n{entryBlock}";
+
         queryResult.Add(currentQueryResult);
     }
 
-    return $"*{queryResult.Count}\r\n" + string.Join("", queryResult);
-
+    return BuildRespArrayRaw(queryResult);
 }
 
 // Tries to read the first entry from streamKey with ID > entryId.
@@ -382,16 +519,19 @@ string? _TryReadFromStream(string streamKey, string entryId)
 
         if (curMs > reqMs || (curMs == reqMs && curSeq > reqSeq))
         {
-            // Format: *2 [ streamKey, *1 [ *2 [ entryId, *N fields ] ] ]
-            return $"*1\r\n*2\r\n${streamKey.Length}\r\n{streamKey}\r\n"
-                 + $"*1\r\n*2\r\n${entry.Key.Length}\r\n{entry.Key}\r\n"
-                 + $"*{entry.Value.Count}\r\n"
-                 + string.Join("", entry.Value.Select(v => $"${v.Length}\r\n{v}\r\n"));
+            // *1 [ *2 [ streamKey, *1 [ *2 [ entryId, *N fields ] ] ] ]
+            string fields = BuildRespArrayRaw(
+                entry.Value.Select(v => BuildBulkString(v)));
+            string entryBlock =
+                $"*2\r\n{BuildBulkString(entry.Key)}{BuildRespArrayRaw([fields])}";
+            return $"*1\r\n*2\r\n{BuildBulkString(streamKey)}*1\r\n{entryBlock}";
         }
     }
 
     return null;
 }
+
+// ─── XRANGE ──────────────────────────────────────────────────────────────────
 
 string _QueryStream(string[] args)
 {
@@ -410,6 +550,7 @@ string _QueryStream(string[] args)
         return "*0\r\n";
     }
 
+    // Resolve start boundary
     if (start.Equals("-"))
     {
         if (entries.Keys.FirstOrDefault() is string key)
@@ -417,7 +558,6 @@ string _QueryStream(string[] args)
             startMilliseconds = long.Parse(key.Split('-')[0]);
             startSequenceId = int.Parse(key.Split('-')[1]);
         }
-
     }
     else if (start.Contains("-"))
     {
@@ -429,8 +569,7 @@ string _QueryStream(string[] args)
         startMilliseconds = long.Parse(start);
     }
 
-
-
+    // Resolve end boundary
     if (end.Equals("+"))
     {
         if (entries.Keys.LastOrDefault() is string key)
@@ -438,7 +577,6 @@ string _QueryStream(string[] args)
             endMilliseconds = long.Parse(key.Split('-')[0]);
             endSequenceId = int.Parse(key.Split('-')[1]);
         }
-
     }
     else if (end.Contains("-"))
     {
@@ -449,85 +587,82 @@ string _QueryStream(string[] args)
     {
         endMilliseconds = long.Parse(end);
     }
-    Console.WriteLine($"Querying stream: {streamKey} from {startMilliseconds}-{startSequenceId} to {endMilliseconds}-{endSequenceId}");
-    Console.WriteLine($"Stream store contains key: {streamStore.ContainsKey(streamKey)}");
-    Console.WriteLine($"Stream count: {streamStore.Count}");
 
+    Console.WriteLine($"Querying stream: {streamKey} " +
+                      $"from {startMilliseconds}-{startSequenceId} " +
+                      $"to {endMilliseconds}-{endSequenceId}");
 
-    Console.WriteLine($"Searching indexes");
-
-    //searching start key
+    // Find the first index that falls within the start boundary
     int startIndex = entries.Keys.ToList().FindIndex(key =>
     {
-        long currentMilliseconds = long.Parse(key.Split('-')[0]);
-        int currentSequenceId = int.Parse(key.Split('-')[1]);
-        return currentMilliseconds > startMilliseconds || (currentMilliseconds == startMilliseconds && currentSequenceId >= startSequenceId);
-    });
-    Console.WriteLine($"Start index: {startIndex}");
-    int endIndex = entries.Keys.ToList().FindIndex(key =>
-    {
-        long currentMilliseconds = long.Parse(key.Split('-')[0]);
-        int currentSequenceId = int.Parse(key.Split('-')[1]);
-        return currentMilliseconds > endMilliseconds || (currentMilliseconds == endMilliseconds && currentSequenceId >= endSequenceId);
-    });
-    Console.WriteLine($"End index: {endIndex}");
-    var queryResult = entries.ToList().GetRange(startIndex, endIndex - startIndex + 1).ToList();
-    int queryCount = queryResult.Count;
-    Console.WriteLine($"Query result count: {queryCount}");
-    string finalResponse = $"*{queryCount}\r\n";
-    queryResult.ForEach(entry =>
-    {
-        string entryId = entry.Key;
-        List<string> fieldValues = entry.Value;
-        string fieldValuesStr = string.Join("", fieldValues.Select(v => $"${v.Length}\r\n{v}\r\n"));
-        string responseEntry = $"*2\r\n${entryId.Length}\r\n{entryId}\r\n*{fieldValues.Count}\r\n{fieldValuesStr}";
-        finalResponse += responseEntry;
+        long ms = long.Parse(key.Split('-')[0]);
+        int seq = int.Parse(key.Split('-')[1]);
+        return ms > startMilliseconds || (ms == startMilliseconds && seq >= startSequenceId);
     });
 
-    return finalResponse;
+    // Find the last index that falls within the end boundary
+    int endIndex = entries.Keys.ToList().FindIndex(key =>
+    {
+        long ms = long.Parse(key.Split('-')[0]);
+        int seq = int.Parse(key.Split('-')[1]);
+        return ms > endMilliseconds || (ms == endMilliseconds && seq >= endSequenceId);
+    });
+
+    Console.WriteLine($"Start index: {startIndex}, End index: {endIndex}");
+
+    var queryResult = entries.ToList().GetRange(startIndex, endIndex - startIndex + 1);
+
+    // Build *2 [ entryId, *N fields ] for each matching entry
+    var entryBlocks = queryResult.Select(entry =>
+    {
+        string fields = BuildRespArrayRaw(entry.Value.Select(v => BuildBulkString(v)));
+        return $"*2\r\n{BuildBulkString(entry.Key)}{fields}";
+    });
+
+    return BuildRespArrayRaw(entryBlocks);
 }
+
+// ─── XADD ────────────────────────────────────────────────────────────────────
 
 string _AddStream(string[] args)
 {
     string streamKey = args[4];
     string entryId = args[6];
-    Console.WriteLine("Adding to stream: " + streamKey + " with entry ID: " + entryId);
+    Console.WriteLine($"Adding to stream: {streamKey} with entry ID: {entryId}");
+
     if (entryId == "0-0")
-    {
-        return "-ERR The ID specified in XADD must be greater than 0-0\r\n";
-    }
+        return BuildError("The ID specified in XADD must be greater than 0-0");
 
     long currentMilliseconds = 0;
     int currentSequenceId = 0;
+
     if (entryId == "*")
     {
-        //Auto generate entry id
+        // Auto-generate entry ID from current time
         currentMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         currentSequenceId = 0;
         entryId = $"{currentMilliseconds}-{currentSequenceId}";
-
     }
     else
     {
         long.TryParse(entryId.Split('-')[0], out currentMilliseconds);
+
         if (!int.TryParse(entryId.Split('-')[1], out currentSequenceId))
         {
-            Console.WriteLine("It is an asterisk");
-            Console.WriteLine("Current milliseconds: " + currentMilliseconds);
-            Console.WriteLine("Current sequence id: " + currentSequenceId);
+            // Sequence part is "*" — auto-increment within the same millisecond bucket
+            Console.WriteLine($"Auto-incrementing sequence for ms={currentMilliseconds}");
+
             if (currentMilliseconds == 0)
             {
                 currentSequenceId = 1;
             }
-            else if (streamStore[streamKey].Keys.Any(key => key.StartsWith(currentMilliseconds.ToString())))
+            else if (streamStore.TryGetValue(streamKey, out var existing) &&
+                     existing.Keys.Any(k => k.StartsWith(currentMilliseconds.ToString())))
             {
-                List<string> sequenceIds = streamStore[streamKey].Keys.Where(key => key.StartsWith(currentMilliseconds.ToString()))
-                    .Select(key => key.Split('-')[1])
-                    .ToList();
-                if (sequenceIds.Count > 0)
-                {
-                    currentSequenceId = sequenceIds.Select(int.Parse).Max() + 1;
-                }
+                currentSequenceId = existing.Keys
+                    .Where(k => k.StartsWith(currentMilliseconds.ToString()))
+                    .Select(k => int.Parse(k.Split('-')[1]))
+                    .Max() + 1;
             }
             else
             {
@@ -535,56 +670,49 @@ string _AddStream(string[] args)
             }
 
             entryId = $"{currentMilliseconds}-{currentSequenceId}";
-            Console.WriteLine("Generated entry ID: " + entryId);
-
+            Console.WriteLine($"Generated entry ID: {entryId}");
         }
     }
 
-
-    string? lastEntryId = streamStore.TryGetValue(streamKey, out Dictionary<string, List<string>>? value) && value.Count > 0
-        ? value.Keys.Last()
+    // Validate that the new ID is strictly greater than the current last entry
+    string? lastEntryId = streamStore.TryGetValue(streamKey, out var val) && val.Count > 0
+        ? val.Keys.Last()
         : null;
 
     if (lastEntryId != null)
     {
-        long.TryParse(lastEntryId.Split('-')[0], out long milliseconds);
+        long.TryParse(lastEntryId.Split('-')[0], out long lastMs);
+        int.TryParse(lastEntryId.Split('-')[1], out int lastSeq);
 
-        int.TryParse(lastEntryId.Split('-')[1], out int sequenceId);
-
-        Console.WriteLine($"Last entry ID: {lastEntryId}, current entry ID: {entryId}");
-        Console.WriteLine($"Last entry milliseconds: {milliseconds}, current entry milliseconds: {currentMilliseconds}");
-
-        if (currentMilliseconds < milliseconds || (currentMilliseconds == milliseconds && currentSequenceId <= sequenceId))
+        if (currentMilliseconds < lastMs ||
+            (currentMilliseconds == lastMs && currentSequenceId <= lastSeq))
         {
-            return "-ERR The ID specified in XADD is equal or smaller than the target stream top item\r\n";
+            return BuildError(
+                "The ID specified in XADD is equal or smaller than the target stream top item");
         }
     }
 
+    // Append each field-value pair to the stream entry
     int pairs = 1;
     while (6 + pairs * 2 < args.Length)
     {
-        Console.WriteLine("Len args: " + args.Length);
         if (!streamStore.ContainsKey(streamKey))
-        {
-            Console.WriteLine("Creating dict ");
             streamStore[streamKey] = new();
-        }
 
         if (!streamStore[streamKey].ContainsKey(entryId))
-        {
-            Console.WriteLine("Creating list for entry ID: " + entryId);
             streamStore[streamKey][entryId] = new List<string>();
-        }
-        ;
-        Console.WriteLine($"Adding field-value pair to stream: {args[6 + pairs * 2]}");
+
         streamStore[streamKey][entryId].Add(args[6 + pairs * 2]);
-        // Wake up one XREAD BLOCK waiter for this specific stream
+
+        // Wake up any XREAD BLOCK waiter on this stream key
         _GetOrCreateStreamSignal(streamKey).Release();
         pairs++;
     }
 
-    return $"${entryId.Length}\r\n{entryId}\r\n";
+    return BuildBulkString(entryId);
 }
+
+// ─── Semaphore helpers ───────────────────────────────────────────────────────
 
 // Returns or creates a SemaphoreSlim for the given list name
 SemaphoreSlim _GetOrCreateSignal(string listName)
@@ -608,6 +736,8 @@ SemaphoreSlim _GetOrCreateStreamSignal(string streamKey)
     }
 }
 
+// ─── BLPOP ───────────────────────────────────────────────────────────────────
+
 // BLPOP: blocks until an element is available or timeout expires
 string _BlockAndPopValue(string[] args)
 {
@@ -626,8 +756,7 @@ string _BlockAndPopValue(string[] args)
             return _BuildBLPopResponse(listName);
     }
 
-    // Add 100ms of tolerance to account for network/scheduling jitter
-    // The RESP spec does not require sub-millisecond precision on timeouts
+    // Add tolerance to account for network/scheduling jitter
     const int jitterMs = 1000;
     int waitMs = timeoutSeconds == 0
         ? Timeout.Infinite
@@ -636,9 +765,9 @@ string _BlockAndPopValue(string[] args)
     bool signaled = signal.Wait(waitMs);
 
     if (!signaled)
-        return "*-1\r\n"; // Timeout expired, return null array
+        return "*-1\r\n"; // Timeout — return null array
 
-    // Re-check after wake-up (another client might have already popped the element)
+    // Re-check after wake-up in case another client already consumed the element
     lock (lockObj)
     {
         if (listStore.ContainsKey(listName) && listStore[listName].Count > 0)
@@ -648,13 +777,15 @@ string _BlockAndPopValue(string[] args)
     return "*-1\r\n";
 }
 
-// Pops the first element and formats the BLPOP two-element array response
+// Pops the head element and formats the two-element BLPOP array response
 string _BuildBLPopResponse(string listName)
 {
     string value = listStore[listName][0];
     listStore[listName].RemoveAt(0);
-    return $"*2\r\n${listName.Length}\r\n{listName}\r\n${value.Length}\r\n{value}\r\n";
+    return $"*2\r\n{BuildBulkString(listName)}{BuildBulkString(value)}";
 }
+
+// ─── RPUSH / LPUSH ──────────────────────────────────────────────────────────
 
 // RPUSH: appends elements to the tail, signals any BLPOP waiters
 string _PushValue(string[] args)
@@ -668,12 +799,10 @@ string _PushValue(string[] args)
         for (int i = 0; i < args.Length - 5; i += 2)
         {
             listStore[listName].Add(args[6 + i]);
-
-            // Wake up one BLPOP waiter for this specific list
             _GetOrCreateSignal(listName).Release();
         }
 
-        return $":{listStore[listName].Count}\r\n";
+        return BuildInteger(listStore[listName].Count);
     }
 }
 
@@ -692,18 +821,20 @@ string _PushHeadValue(string[] args)
             _GetOrCreateSignal(listName).Release();
         }
 
-        return $":{listStore[listName].Count}\r\n";
+        return BuildInteger(listStore[listName].Count);
     }
 }
 
-// LLEN: returns the length of the list, or 0 if it doesn't exist
+// ─── LLEN / LRANGE / LPOP ───────────────────────────────────────────────────
+
+// LLEN: returns the number of elements in the list
 string _GetLen(string[] args)
 {
     lock (lockObj)
     {
         return listStore.ContainsKey(args[4])
-            ? $":{listStore[args[4]].Count}\r\n"
-            : ":0\r\n";
+            ? BuildInteger(listStore[args[4]].Count)
+            : BuildInteger(0);
     }
 }
 
@@ -727,26 +858,26 @@ string _GetRange(string[] args)
 
         stopIndex = Math.Min(stopIndex, listLength - 1);
 
-        string[] listValues = listStore[listName]
+        var items = listStore[listName]
             .Skip(startIndex)
-            .Take(stopIndex - startIndex + 1)
-            .ToArray();
+            .Take(stopIndex - startIndex + 1);
 
-        return $"*{listValues.Length}\r\n"
-               + string.Join("", listValues.Select(v => $"${v.Length}\r\n{v}\r\n"));
+        return BuildRespArrayRaw(items.Select(v => BuildBulkString(v)));
     }
 }
+
+// ─── GET / SET ───────────────────────────────────────────────────────────────
 
 // GET: retrieves a value, removing it if it has expired
 string _GetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue)
 {
     lock (lockObj)
     {
-
+        // Queue the command if inside a MULTI block
         if (isMultiCommandActive)
         {
             commandQueue.Enqueue(args);
-            return "+QUEUED\r\n";
+            return BuildSimpleString("QUEUED");
         }
 
         if (store.TryGetValue(args[4], out (string, DateTime) value))
@@ -754,9 +885,10 @@ string _GetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[
             if (DateTime.Now > value.Item2 && value.Item2 < DateTime.MaxValue)
                 store.Remove(args[4]);
             else
-                return $"${value.Item1.Length}\r\n{value.Item1}\r\n";
+                return BuildBulkString(value.Item1);
         }
-        return "$-1\r\n";
+
+        return BuildNullBulkString();
     }
 }
 
@@ -767,10 +899,11 @@ string _SetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[
     {
         try
         {
+            // Queue the command if inside a MULTI block
             if (isMultiCommandActive)
             {
                 commandQueue.Enqueue(args);
-                return "+QUEUED\r\n";
+                return BuildSimpleString("QUEUED");
             }
 
             if (args.Length > 8 && args[8].ToUpper() is "EX" or "PX")
@@ -786,9 +919,11 @@ string _SetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[
         }
         catch { Console.WriteLine("Error setting value"); }
 
-        return "+OK\r\n";
+        return BuildSimpleString("OK");
     }
 }
+
+// ─── LPOP ────────────────────────────────────────────────────────────────────
 
 // LPOP: removes and returns one or more elements from the head of the list
 string _PopValue(string[] args)
@@ -803,26 +938,12 @@ string _PopValue(string[] args)
             string[] items = listStore[args[4]].Take(elementCount).ToArray();
             listStore[args[4]].RemoveRange(0, items.Length);
 
+            // Return a plain bulk string for a single pop, an array for multiple
             return items.Length > 1
-                ? $"*{items.Length}\r\n" + string.Join("", items.Select(v => $"${v.Length}\r\n{v}\r\n"))
-                : $"${items[0].Length}\r\n{items[0]}\r\n";
+                ? BuildRespArrayRaw(items.Select(v => BuildBulkString(v)))
+                : BuildBulkString(items[0]);
         }
 
-        return "$-1\r\n";
-    }
-}
-
-string _DiscardTransaction(ref Queue<string[]> commandQueue, ref bool isMultiCommandActive)
-{
-
-    if (isMultiCommandActive)
-    {
-        isMultiCommandActive = false;
-        commandQueue.Clear();
-        return "+OK\r\n";
-    }
-    else
-    {
-        return "-ERR DISCARD without MULTI\r\n";
+        return BuildNullBulkString();
     }
 }
