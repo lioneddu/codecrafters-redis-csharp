@@ -8,23 +8,30 @@ TcpListener server;
 string masterHost = args[3].Split(" ")[0];
 string masterPort = args[3].Split(" ")[1];
 string role = "master";
-
-if (args.Length > 0 && args[0] == "--port" && int.TryParse(args[1], out int port))
+if (args.Length > 0)
 {
-    server = new TcpListener(IPAddress.Any, port);
-    Console.WriteLine($"Specified port: {port}");
+    if (args[0] == "--port" && int.TryParse(args[1], out int port))
+    {
+        server = new TcpListener(IPAddress.Any, port);
+        Console.WriteLine($"Specified port: {port}");
+    }
+    else
+    {
+        server = new TcpListener(IPAddress.Any, 6379);
+        Console.WriteLine("Using default port: 6379");
+    }
+
+    if (args.Length > 2 && args[2] == "--replicaof")
+    {
+        masterHost = args[3].Split(" ")[0];
+        masterPort = args[3].Split(" ")[1];
+        role = "slave";
+    }
 }
 else
 {
     server = new TcpListener(IPAddress.Any, 6379);
     Console.WriteLine("Using default port: 6379");
-}
-
-if(args.Length > 2 && args[2] == "--replicaof")
-{
-    masterHost = args[3].Split(" ")[0];
-    masterPort = args[3].Split(" ")[1];
-    role = "slave";
 }
 
 server.Start();
