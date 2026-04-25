@@ -180,7 +180,7 @@ string _GetInfo(string[] args)
             "server" => serverInfo,
             "clients" => clientInfo,
             "memory" => memoryInfo,
-            "replication" => replicationInfo,
+            "replication" => $"${replicationInfo.Length}\r\n{replicationInfo}\r\n",
             _ => info
         };
     }
