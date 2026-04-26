@@ -71,82 +71,111 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
     await tcpClient.ConnectAsync(masterHost, int.Parse(masterPort));
 
     NetworkStream stream = tcpClient.GetStream();
-    byte[] readBuffer = new byte[1024];
 
-    // Helper: send a raw RESP string and wait for a response
-    async Task<string> SendAndReceive(string message)
+    // ── Handshake: send each step and read the response as plain text ────────
+
+    // Sends a RESP message and reads the immediate text response (safe for +OK / +PONG)
+    async Task Send(string message)
     {
-        byte[] data = Encoding.UTF8.GetBytes(message);
-        await stream.WriteAsync(data);
-        int n = await stream.ReadAsync(readBuffer);
-        return Encoding.UTF8.GetString(readBuffer, 0, n);
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(message));
     }
 
-    // Step 1: Send PING as a RESP array
-    // Expected response: +PONG
-    string pong = await SendAndReceive(BuildRespArray("PING"));
-    Console.WriteLine($"Master replied to PING: {pong.Trim()}");
+    async Task<string> ReadLine()
+    {
+        // Read until we have at least one complete \r\n-terminated line
+        var buf = new List<byte>();
+        byte[] one = new byte[1];
+        while (true)
+        {
+            await stream.ReadAsync(one);
+            buf.Add(one[0]);
+            if (buf.Count >= 2 && buf[^2] == '\r' && buf[^1] == '\n')
+                return Encoding.UTF8.GetString(buf.ToArray());
+        }
+    }
 
-    // Step 2a: Send REPLCONF listening-port <our port>
-    // Tells the master which port we are listening on
-    string listeningPort = /* ricava la porta dal listener */
-        server.LocalEndpoint.ToString()!.Split(':')[1];
-    string replconf1 = await SendAndReceive(BuildRespArray("REPLCONF", "listening-port", listeningPort));
-    Console.WriteLine($"Master replied to REPLCONF 1: {replconf1.Trim()}");
+    // Step 1: PING
+    await Send(BuildRespArray("PING"));
+    Console.WriteLine($"Master replied to PING: {(await ReadLine()).Trim()}");
 
-    // Step 2b: Send REPLCONF capa psync2
-    // Announces our supported capabilities to the master
-    string replconf2 = await SendAndReceive(BuildRespArray("REPLCONF", "capa", "psync2"));
-    Console.WriteLine($"Master replied to REPLCONF 2: {replconf2.Trim()}");
+    Console.WriteLine($"Master replied to REPLCONF 1: {(await ReadLine()).Trim()}");
 
-    // Step 3: Send PSYNC ? -1
-    // We don't have a replication ID yet, so we use ? and offset -1
-    // The master will reply: +FULLRESYNC <replid> <offset>
-    string psync = await SendAndReceive(BuildRespArray("PSYNC", "?", "-1"));
-    Console.WriteLine($"Master replied to PSYNC: {psync.Trim()}");
+    // Step 2b: REPLCONF capa
+    await Send(BuildRespArray("REPLCONF", "capa", "psync2"));
+    Console.WriteLine($"Master replied to REPLCONF 2: {(await ReadLine()).Trim()}");
 
-    // Read loop: receive propagated write commands from the master.
-    // Multiple commands may arrive in a single TCP segment — we accumulate
-    // bytes in a StringBuilder and extract complete RESP arrays one by one.
-    var pending = new StringBuilder();
-    
+    // Step 3: PSYNC — master replies with "+FULLRESYNC <id> <offset>\r\n"
+    await Send(BuildRespArray("PSYNC", "?", "-1"));
+    string fullresync = (await ReadLine()).Trim();
+    Console.WriteLine($"Master replied to PSYNC: {fullresync}");
+
+    // ── Skip the RDB file ────────────────────────────────────────────────────
+    // After FULLRESYNC the master sends: $<length>\r\n<binary RDB bytes>
+    // We read the header line to learn the exact byte count, then consume
+    // exactly that many bytes — leaving the stream positioned at the first
+    // propagated command.
+
+    string rdbHeader = (await ReadLine()).Trim(); // e.g. "$88"
+    int rdbLength = int.Parse(rdbHeader.TrimStart('$'));
+    Console.WriteLine($"RDB file length: {rdbLength} bytes — skipping");
+
+    // Read exactly rdbLength bytes (may require multiple reads)
+    byte[] rdbSink = new byte[rdbLength];
+    int rdbRead = 0;
+    while (rdbRead < rdbLength)
+    {
+        int n = await stream.ReadAsync(rdbSink, rdbRead, rdbLength - rdbRead);
+        if (n == 0) return; // Master disconnected mid-RDB
+        rdbRead += n;
+    }
+
     Console.WriteLine("Handshake complete. Listening for propagated commands...");
+
+    // Tracks how many bytes of replication stream have been processed.
+    // REPLCONF GETACK does not count — only commands that modify state do.
+    int replOffset = 0;
+
+    // ── Command receive loop ─────────────────────────────────────────────────
+    // Commands arrive as RESP arrays. Multiple commands may be batched in one
+    // TCP segment, so we buffer raw bytes and extract complete arrays one by one.
+
+    var pending = new List<byte>();
+    byte[] chunk = new byte[4096];
 
     while (true)
     {
-        int n = await stream.ReadAsync(readBuffer);
+        int n = await stream.ReadAsync(chunk);
         if (n == 0) break; // Master disconnected
 
-        string chunk = Encoding.UTF8.GetString(readBuffer, 0, n);
-        pending.Append(chunk);
+        pending.AddRange(chunk.Take(n));
 
-        // Extract and process every complete RESP array from the buffer
+        // Extract every complete RESP array from the pending buffer
         while (true)
         {
-            string buf = pending.ToString();
+            // Convert pending bytes to string only for RESP text parsing.
+            // After skipping the RDB, all remaining data is valid UTF-8 RESP.
+            string buf = Encoding.UTF8.GetString(pending.ToArray());
 
-            // A RESP array starts with *<count>\r\n
             if (!buf.StartsWith('*')) break;
 
             string[] lines = buf.Split("\r\n");
             if (lines.Length < 2) break;
 
-            // Parse how many bulk strings the array contains
             if (!int.TryParse(lines[0].TrimStart('*'), out int argCount)) break;
 
-            // Each bulk string needs 2 lines ($len + value), plus the opening *count line
+            // A RESP array of N elements = 1 header line + N×2 lines ($len + value)
             int totalLines = 1 + argCount * 2;
-            if (lines.Length < totalLines + 1) break; // +1 because split leaves a trailing ""
+            if (lines.Length < totalLines + 1) break; // +1 for trailing empty after last \r\n
 
-            // Reconstruct the args array in the same format HandleClient uses:
-            // [*, count, CMD, $, cmdLen, arg1, $, arg1Len, arg2, ...]
             string[] cmdArgs = lines.Take(totalLines).ToArray();
-
-            string command = cmdArgs[2]; // index 2 is always the command name
+            string command = cmdArgs[2].ToUpper();
             Console.WriteLine($"Replica received propagated command: {command}");
 
-            // REPLCONF GETACK is the only command where the replica must respond to the master.
-            // All other propagated commands are processed silently with no response.
+            // Calculate byte size of this command before processing it
+            int consumedBytes = Encoding.UTF8.GetByteCount(
+                string.Join("\r\n", lines.Take(totalLines))) + 2; // +2 for trailing \r\n
+
+            // REPLCONF GETACK is the only command the replica must respond to
             bool isGetAck = command == "REPLCONF" &&
                             cmdArgs.Length > 4 &&
                             cmdArgs[4].Equals("GETACK", StringComparison.OrdinalIgnoreCase);
@@ -154,8 +183,7 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
             if (isGetAck)
             {
                 // Respond with REPLCONF ACK <offset>.
-                int consumedBefore = string.Join("\r\n", lines.Take(totalLines)).Length + 2; // +2 for trailing \r\n
-                string ack = BuildRespArray("REPLCONF", "ACK", consumedBefore.ToString());
+                string ack = BuildRespArray("REPLCONF", "ACK", replOffset.ToString());
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(ack));
                 Console.WriteLine($"Sent REPLCONF ACK {consumedBefore} to master");
             }
@@ -165,11 +193,14 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
                 Queue<string[]> dummyQueue = new();
                 bool dummyMulti = false;
                 _HandleRequest(ref dummyQueue, ref dummyMulti, cmdArgs, command);
+
+                // Advance offset only after successfully processing a real command
+                replOffset += consumedBytes;
+                Console.WriteLine($"Replica received propagated command: {command} — offset now {replOffset}");
             }
 
-            // Remove the consumed lines from the pending buffer
-            int consumed = string.Join("\r\n", lines.Take(totalLines)).Length + 2; // +2 for trailing \r\n
-            pending.Remove(0, consumed);
+            // Remove the consumed bytes from the pending buffer
+            pending.RemoveRange(0, consumedBytes);
         }
     }
 }
