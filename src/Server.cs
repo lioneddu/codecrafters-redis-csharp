@@ -109,6 +109,8 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
     // Multiple commands may arrive in a single TCP segment — we accumulate
     // bytes in a StringBuilder and extract complete RESP arrays one by one.
     var pending = new StringBuilder();
+    
+    Console.WriteLine("Handshake complete. Listening for propagated commands...");
 
     while (true)
     {
