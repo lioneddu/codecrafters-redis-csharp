@@ -10,7 +10,8 @@ TcpListener server;
 string masterHost = string.Empty;
 string masterPort = string.Empty;
 string masterReplid = string.Empty;
-string masterReplOffset = string.Empty;
+// How many bytes of write commands the master has propagated so far
+int masterReplOffset = 0;
 string role = "master";
 if (args != null && args.Length > 0)
 {
@@ -36,7 +37,7 @@ else
 {
     server = new TcpListener(IPAddress.Any, 6379);
     masterReplid = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
-    masterReplOffset = "0";
+    masterReplOffset = 0;
     Console.WriteLine("Using default port: 6379");
 }
 
@@ -53,8 +54,8 @@ Dictionary<string, SemaphoreSlim> listSignals = new();
 // One semaphore per stream key — used to signal XREAD BLOCK waiters
 Dictionary<string, SemaphoreSlim> streamSignals = new();
 
-// Sockets of connected replicas — populated when a replica completes the PSYNC handshake
-List<Socket> replicaSockets = new();
+// Replica state: maps each connected replica socket to its last acknowledged offset
+Dictionary<Socket, int> replicaOffsets = new();
 
 object lockObj = new object();
 
@@ -273,7 +274,7 @@ void _PropagateToReplicas(string[] originalArgs)
 
     lock (lockObj)
     {
-        foreach (Socket replica in replicaSockets)
+        foreach (Socket replica in replicaOffsets.Keys)
         {
             try
             {
@@ -285,7 +286,65 @@ void _PropagateToReplicas(string[] originalArgs)
                 Console.WriteLine($"Failed to propagate to replica: {ex.Message}");
             }
         }
+
+        // Advance master offset by the byte length of what was sent
+        masterReplOffset += bytes.Length;
+        Console.WriteLine($"Master repl offset now: {masterReplOffset}");
     }
+}
+
+// Sends REPLCONF GETACK * to all replicas and waits until either:
+// - at least <requiredAcks> replicas have confirmed offset >= <targetOffset>, or
+// - <timeoutMs> milliseconds have elapsed.
+// Returns the count of replicas that are in sync.
+int _WaitForReplicas(int requiredAcks, int timeoutMs, int targetOffset)
+{
+    // If no writes have been propagated, all replicas are trivially in sync
+    if (targetOffset == 0)
+    {
+        lock (lockObj) return replicaOffsets.Count;
+    }
+
+    // Send REPLCONF GETACK * to every replica to request their current offset
+    byte[] getAck = Encoding.UTF8.GetBytes(BuildRespArray("REPLCONF", "GETACK", "*"));
+    lock (lockObj)
+    {
+        foreach (Socket replica in replicaOffsets.Keys)
+        {
+            try { replica.Send(getAck); }
+            catch { /* replica may have disconnected */ }
+        }
+    }
+
+    // Poll until enough ACKs arrive or timeout expires
+    var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs == 0 ? int.MaxValue : timeoutMs);
+    while (DateTime.UtcNow < deadline)
+    {
+        lock (lockObj)
+        {
+            int synced = replicaOffsets.Values.Count(offset => offset >= targetOffset);
+            if (synced >= requiredAcks) return synced;
+        }
+        Thread.Sleep(50); // Poll every 50ms
+    }
+
+    lock (lockObj)
+        return replicaOffsets.Values.Count(offset => offset >= targetOffset);
+}
+
+// WAIT <numreplicas> <timeout>
+// Blocks until <numreplicas> replicas have acknowledged all writes, or timeout expires.
+// Returns the number of replicas that are currently in sync.
+string _HandleWait(string[] args)
+{
+    int requiredAcks = int.Parse(args[4]);
+    int timeoutMs = int.Parse(args[6]);
+
+    int targetOffset;
+    lock (lockObj) targetOffset = masterReplOffset;
+
+    int synced = _WaitForReplicas(requiredAcks, timeoutMs, targetOffset);
+    return BuildInteger(synced);
 }
 
 // ─── Client handler ─────────────────────────────────────────────────────────
@@ -308,6 +367,26 @@ void HandleClient(Socket client)
 
         string command = args[2];
 
+        // REPLCONF ACK arrives from a replica in response to GETACK.
+        // Update its offset and do NOT send any response back.
+        if (command == "REPLCONF" &&
+            args.Length > 4 &&
+            args[4].Equals("ACK", StringComparison.OrdinalIgnoreCase))
+        {
+            if (int.TryParse(args[6], out int ackOffset))
+            {
+                lock (lockObj)
+                {
+                    if (replicaOffsets.ContainsKey(client))
+                    {
+                        replicaOffsets[client] = ackOffset;
+                        Console.WriteLine($"Replica ACK received: offset={ackOffset}");
+                    }
+                }
+            }
+            continue; // No response to replica
+        }
+
         // Route command to the appropriate handler
         string response = _HandleRequest(ref commandQueue, ref isMultiCommandActive, args, command);
 
@@ -328,8 +407,8 @@ void HandleClient(Socket client)
             // Register this socket as a replica so write commands get propagated to it
             lock (lockObj)
             {
-                replicaSockets.Add(client);
-                Console.WriteLine($"Replica registered. Total replicas: {replicaSockets.Count}");
+                replicaOffsets[client] = 0;
+                Console.WriteLine($"Replica registered. Total replicas: {replicaOffsets.Count}");
             }
         }
     }
@@ -401,21 +480,10 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
         "INFO" => _GetInfo(args),
         "REPLCONF" => BuildSimpleString("OK"),         // REPLCONF is sent by replicas during handshake — always acknowledge
         "PSYNC" => BuildSimpleString($"FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0"), // PSYNC is sent by replicas during handshake — reply with a dummy FULLRESYNC
-        "WAIT" => _WaitReplicas(args),                      // WAIT is sent by replicas after processing each command — reply with 0 replicas acknowledged for simplicity    
+        "WAIT" => _HandleWait(args),                      // WAIT is sent by replicas after processing each command — reply with 0 replicas acknowledged for simplicity    
         _ => BuildError("unknown command")
     };
     return response;
-}
-
-string _WaitReplicas(string[] args)
-{
-    if(replicaSockets.Count == 0)
-        return BuildInteger(0);
-
-    // WAIT <replicaCount> <timeoutMs>
-    
-
-    return BuildInteger(replicaSockets.Count); 
 }
 
 // Decodes the hardcoded empty RDB file from hex into raw bytes.
