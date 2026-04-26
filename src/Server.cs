@@ -105,12 +105,54 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
     string psync = await SendAndReceive(BuildRespArray("PSYNC", "?", "-1"));
     Console.WriteLine($"Master replied to PSYNC: {psync.Trim()}");
 
-    // TODO (next steps): read the RDB snapshot from master, then
-    // continuously receive and apply replication commands
-    Console.WriteLine("Handshake complete. Waiting for replication stream...");
-    while (tcpClient.Connected)
+    // Read loop: receive propagated write commands from the master.
+    // Multiple commands may arrive in a single TCP segment — we accumulate
+    // bytes in a StringBuilder and extract complete RESP arrays one by one.
+    var pending = new StringBuilder();
+
+    while (true)
     {
-        await Task.Delay(1000); // Keep the task alive (placeholder)
+        int n = await stream.ReadAsync(readBuffer);
+        if (n == 0) break; // Master disconnected
+
+        string chunk = Encoding.UTF8.GetString(readBuffer, 0, n);
+        pending.Append(chunk);
+
+        // Extract and process every complete RESP array from the buffer
+        while (true)
+        {
+            string buf = pending.ToString();
+
+            // A RESP array starts with *<count>\r\n
+            if (!buf.StartsWith('*')) break;
+
+            string[] lines = buf.Split("\r\n");
+            if (lines.Length < 2) break;
+
+            // Parse how many bulk strings the array contains
+            if (!int.TryParse(lines[0].TrimStart('*'), out int argCount)) break;
+
+            // Each bulk string needs 2 lines ($len + value), plus the opening *count line
+            int totalLines = 1 + argCount * 2;
+            if (lines.Length < totalLines + 1) break; // +1 because split leaves a trailing ""
+
+            // Reconstruct the args array in the same format HandleClient uses:
+            // [*, count, CMD, $, cmdLen, arg1, $, arg1Len, arg2, ...]
+            string[] cmdArgs = lines.Take(totalLines).ToArray();
+
+            string command = cmdArgs[2]; // index 2 is always the command name
+            Console.WriteLine($"Replica received propagated command: {command}");
+
+            // Process the command using the shared handler — but discard the response.
+            // Replicas must NOT send anything back to the master.
+            Queue<string[]> dummyQueue = new();
+            bool dummyMulti = false;
+            _HandleRequest(ref dummyQueue, ref dummyMulti, cmdArgs, command);
+
+            // Remove the consumed lines from the pending buffer
+            int consumed = string.Join("\r\n", lines.Take(totalLines)).Length + 2; // +2 for trailing \r\n
+            pending.Remove(0, consumed);
+        }
     }
 }
 
