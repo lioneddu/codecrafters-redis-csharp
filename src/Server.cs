@@ -185,10 +185,13 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
 
             if (isGetAck)
             {
-                // Respond with REPLCONF ACK <offset>.
+                // Reply with the number of bytes processed so far (excluding this GETACK)
                 string ack = BuildRespArray("REPLCONF", "ACK", replOffset.ToString());
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(ack));
                 Console.WriteLine($"Sent REPLCONF ACK {replOffset} to master");
+
+                // GETACK itself counts towards the offset for the NEXT ack
+                replOffset += consumedBytes;
             }
             else
             {
@@ -197,6 +200,9 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
                 bool dummyMulti = false;
                 _HandleRequest(ref dummyQueue, ref dummyMulti, cmdArgs, command);
 
+                // Every command received advances the offset
+                replOffset += consumedBytes;
+                Console.WriteLine($"Replica received propagated command: {command} — offset now {replOffset}");
             }
 
             // Remove the consumed bytes from the pending buffer
