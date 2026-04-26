@@ -145,11 +145,27 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
             string command = cmdArgs[2]; // index 2 is always the command name
             Console.WriteLine($"Replica received propagated command: {command}");
 
-            // Process the command using the shared handler — but discard the response.
-            // Replicas must NOT send anything back to the master.
-            Queue<string[]> dummyQueue = new();
-            bool dummyMulti = false;
-            _HandleRequest(ref dummyQueue, ref dummyMulti, cmdArgs, command);
+            // REPLCONF GETACK is the only command where the replica must respond to the master.
+            // All other propagated commands are processed silently with no response.
+            bool isGetAck = command == "REPLCONF" &&
+                            cmdArgs.Length > 4 &&
+                            cmdArgs[4].Equals("GETACK", StringComparison.OrdinalIgnoreCase);
+
+            if (isGetAck)
+            {
+                // Respond with REPLCONF ACK <offset>.
+                // Offset is hardcoded to 0 for now — updated in a later stage.
+                string ack = BuildRespArray("REPLCONF", "ACK", "0");
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(ack));
+                Console.WriteLine("Sent REPLCONF ACK 0 to master");
+            }
+            else
+            {
+                // Process the command using the shared handler — discard the response.
+                Queue<string[]> dummyQueue = new();
+                bool dummyMulti = false;
+                _HandleRequest(ref dummyQueue, ref dummyMulti, cmdArgs, command);
+            }
 
             // Remove the consumed lines from the pending buffer
             int consumed = string.Join("\r\n", lines.Take(totalLines)).Length + 2; // +2 for trailing \r\n
