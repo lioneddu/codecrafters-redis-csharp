@@ -401,10 +401,21 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
         "INFO" => _GetInfo(args),
         "REPLCONF" => BuildSimpleString("OK"),         // REPLCONF is sent by replicas during handshake — always acknowledge
         "PSYNC" => BuildSimpleString($"FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0"), // PSYNC is sent by replicas during handshake — reply with a dummy FULLRESYNC
-        "WAIT" => BuildInteger(0),                     // WAIT is sent by replicas after processing each command — reply with 0 replicas acknowledged for simplicity    
+        "WAIT" => _WaitReplicas(args),                      // WAIT is sent by replicas after processing each command — reply with 0 replicas acknowledged for simplicity    
         _ => BuildError("unknown command")
     };
     return response;
+}
+
+string _WaitReplicas(string[] args)
+{
+    if(replicaSockets.Count == 0)
+        return BuildInteger(0);
+
+    // WAIT <replicaCount> <timeoutMs>
+    
+
+    return BuildInteger(replicaSockets.Count); 
 }
 
 // Decodes the hardcoded empty RDB file from hex into raw bytes.
