@@ -98,6 +98,9 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
     await Send(BuildRespArray("PING"));
     Console.WriteLine($"Master replied to PING: {(await ReadLine()).Trim()}");
 
+    // Step 2a: REPLCONF listening-port
+    string listeningPort = server.LocalEndpoint.ToString()!.Split(':')[1];
+    await Send(BuildRespArray("REPLCONF", "listening-port", listeningPort));
     Console.WriteLine($"Master replied to REPLCONF 1: {(await ReadLine()).Trim()}");
 
     // Step 2b: REPLCONF capa
