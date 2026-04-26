@@ -134,6 +134,10 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
 
     Console.WriteLine("Handshake complete. Listening for propagated commands...");
 
+    // Tracks how many bytes of replication stream have been processed.
+    // REPLCONF GETACK does not count — only commands that modify state do.
+    int replOffset = 0;
+
     // ── Command receive loop ─────────────────────────────────────────────────
     // Commands arrive as RESP arrays. Multiple commands may be batched in one
     // TCP segment, so we buffer raw bytes and extract complete arrays one by one.
@@ -182,9 +186,9 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
             if (isGetAck)
             {
                 // Respond with REPLCONF ACK <offset>.
-                string ack = BuildRespArray("REPLCONF", "ACK", consumedBytes.ToString());
+                string ack = BuildRespArray("REPLCONF", "ACK", replOffset.ToString());
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(ack));
-                Console.WriteLine($"Sent REPLCONF ACK {consumedBytes} to master");
+                Console.WriteLine($"Sent REPLCONF ACK {replOffset} to master");
             }
             else
             {
