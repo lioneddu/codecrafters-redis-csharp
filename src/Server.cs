@@ -185,7 +185,7 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
                 // Respond with REPLCONF ACK <offset>.
                 string ack = BuildRespArray("REPLCONF", "ACK", replOffset.ToString());
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(ack));
-                Console.WriteLine($"Sent REPLCONF ACK {consumedBefore} to master");
+                Console.WriteLine($"Sent REPLCONF ACK {replOffset} to master");
             }
             else
             {
