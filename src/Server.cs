@@ -53,6 +53,9 @@ Dictionary<string, SemaphoreSlim> listSignals = new();
 // One semaphore per stream key — used to signal XREAD BLOCK waiters
 Dictionary<string, SemaphoreSlim> streamSignals = new();
 
+// Sockets of connected replicas — populated when a replica completes the PSYNC handshake
+List<Socket> replicaSockets = new();
+
 object lockObj = new object();
 
 if (role == "slave")
@@ -156,6 +159,38 @@ string BuildRespArrayRaw(IEnumerable<string> rawItems)
     return $"*{items.Count}\r\n" + string.Join("", items);
 }
 
+// Propagates a write command to all registered replica sockets.
+// Commands are sent as RESP arrays — the same format the master received them in.
+// Replicas process them silently without sending a response back.
+void _PropagateToReplicas(string[] originalArgs)
+{
+    // Rebuild the original command as a RESP array from the parsed tokens.
+    // originalArgs layout from the RESP parse: [*, count, cmd, $, len, arg1, $, len, arg2 ...]
+    // We extract the command name and its arguments (every other token starting at index 2).
+    var parts = new List<string>();
+    for (int i = 2; i < originalArgs.Length; i += 2)
+        parts.Add(originalArgs[i]);
+
+    string payload = BuildRespArray(parts.ToArray());
+    byte[] bytes = Encoding.UTF8.GetBytes(payload);
+
+    lock (lockObj)
+    {
+        foreach (Socket replica in replicaSockets)
+        {
+            try
+            {
+                replica.Send(bytes);
+                Console.WriteLine($"Propagated to replica: {payload.Trim()}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to propagate to replica: {ex.Message}");
+            }
+        }
+    }
+}
+
 // ─── Client handler ─────────────────────────────────────────────────────────
 
 void HandleClient(Socket client)
@@ -192,6 +227,13 @@ void HandleClient(Socket client)
             byte[] header = Encoding.UTF8.GetBytes($"${rdb.Length}\r\n");
             client.Send(header);
             client.Send(rdb);
+
+            // Register this socket as a replica so write commands get propagated to it
+            lock (lockObj)
+            {
+                replicaSockets.Add(client);
+                Console.WriteLine($"Replica registered. Total replicas: {replicaSockets.Count}");
+            }
         }
     }
 }
@@ -947,6 +989,10 @@ string _SetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[
             }
         }
         catch { Console.WriteLine("Error setting value"); }
+
+        // Propagate the write to all connected replicas outside the lock
+        // to avoid holding lockObj while doing network I/O
+        _PropagateToReplicas(args);
 
         return BuildSimpleString("OK");
     }
