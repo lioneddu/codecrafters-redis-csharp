@@ -181,6 +181,18 @@ void HandleClient(Socket client)
 
         Console.WriteLine($"Response: {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
+
+        // PSYNC requires a binary RDB payload sent immediately after the text response.
+        // We cannot route this through string-based helpers because the RDB bytes
+        // are not valid UTF-8 — sending them as a string would corrupt the data.
+        if (command == "PSYNC")
+        {
+            byte[] rdb = _BuildEmptyRdbFile();
+            // RDB framing: $<length>\r\n<binary> — note: NO trailing \r\n (unlike bulk strings)
+            byte[] header = Encoding.UTF8.GetBytes($"${rdb.Length}\r\n");
+            client.Send(header);
+            client.Send(rdb);
+        }
     }
 }
 
@@ -249,25 +261,21 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
         "DISCARD" => _DiscardTransaction(ref commandQueue, ref isMultiCommandActive),
         "INFO" => _GetInfo(args),
         "REPLCONF" => BuildSimpleString("OK"),         // REPLCONF is sent by replicas during handshake — always acknowledge
-        "PSYNC" => BuildSimpleString($"FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0") + _BuildRDBFile(), // PSYNC is sent by replicas during handshake — reply with a dummy FULLRESYNC
+        "PSYNC" => BuildSimpleString($"FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0"), // PSYNC is sent by replicas during handshake — reply with a dummy FULLRESYNC
         _ => BuildError("unknown command")
     };
     return response;
 }
 
-string _BuildRDBFile()
+// Decodes the hardcoded empty RDB file from hex into raw bytes.
+// Must stay as byte[] — converting to string would corrupt non-UTF-8 bytes (e.g. 0xBF).
+byte[] _BuildEmptyRdbFile()
 {
-    string hexText = "524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa08616f662d62617365c000fff06e3bfec0ff5aa2";
-
-    byte[] bytes = new byte[hexText.Length / 2];
-    for (int i = 0; i < hexText.Length; i += 2)
-    {
-        byte bin = BitConverter.GetBytes(Convert.ToInt32(hexText.Substring(i, 2), 16))[0];
-        bytes[i / 2] = bin;
-    }
-    string rdb = Encoding.UTF8.GetString(bytes);
-
-    return "$" + bytes.Length + "\r\n" + rdb;
+    const string hex = "524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa08616f662d62617365c000fff06e3bfec0ff5aa2";
+    byte[] bytes = new byte[hex.Length / 2];
+    for (int i = 0; i < hex.Length; i += 2)
+        bytes[i / 2] = Convert.ToByte(hex.Substring(i, 2), 16);
+    return bytes;
 }
 
 // ─── INFO ────────────────────────────────────────────────────────────────────
