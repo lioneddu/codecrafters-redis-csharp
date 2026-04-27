@@ -10,11 +10,23 @@ TcpListener server;
 string masterHost = string.Empty;
 string masterPort = string.Empty;
 string masterReplid = string.Empty;
+string rdbDirPath = string.Empty;
+string rdbFilename = string.Empty;
 // How many bytes of write commands the master has propagated so far
 int masterReplOffset = 0;
 string role = "master";
 if (args != null && args.Length > 0)
 {
+    if (args[0] == "--dir")
+    {
+        rdbDirPath = args[1];
+    }
+
+    if(args[2] == "--dbfilename")
+    {
+        rdbFilename = args[3];
+    }
+
     if (args[0] == "--port" && int.TryParse(args[1], out int port))
     {
         server = new TcpListener(IPAddress.Any, port);
@@ -481,9 +493,31 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
         "REPLCONF" => BuildSimpleString("OK"),         // REPLCONF is sent by replicas during handshake — always acknowledge
         "PSYNC" => BuildSimpleString($"FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0"), // PSYNC is sent by replicas during handshake — reply with a dummy FULLRESYNC
         "WAIT" => _HandleWait(args),                      // WAIT is sent by replicas after processing each command — reply with 0 replicas acknowledged for simplicity    
+        "CONFIG" => _HandleConfigRequest(args),
         _ => BuildError("unknown command")
     };
     return response;
+}
+
+string _HandleConfigRequest(string[] args)
+{
+    string subcommand = args[4].ToUpper();
+    if (subcommand == "GET")
+    {
+      switch(args[6].ToLower())
+        {
+            case "dir":
+                return BuildRespArray("dir", rdbDirPath);
+            case "dbfilename":
+                return BuildRespArray("dbfilename", rdbFilename);
+            default:
+                return BuildRespArray(args[6], ""); // Return empty string for unknown keys
+        }
+    }
+    else
+    {
+        return BuildError("unsupported CONFIG subcommand");
+    }
 }
 
 // Decodes the hardcoded empty RDB file from hex into raw bytes.
