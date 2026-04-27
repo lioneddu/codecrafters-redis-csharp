@@ -592,7 +592,7 @@ string _FindKeys(string[] args)
         return BuildRespArray(entries.Select(e => e.Key).ToArray());
     }
 
-
+    return BuildRespArray(); // Return empty array for unsupported patterns 
 
 }
 
