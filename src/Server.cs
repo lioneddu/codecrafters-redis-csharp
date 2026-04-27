@@ -1,12 +1,12 @@
-using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using System.Xml.Linq;
 
 Console.WriteLine("Logs from your program will appear here!");
 Console.WriteLine("Starting server...");
 TcpListener server;
+
 string masterHost = string.Empty;
 string masterPort = string.Empty;
 string masterReplid = string.Empty;
@@ -494,9 +494,176 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
         "PSYNC" => BuildSimpleString($"FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0"), // PSYNC is sent by replicas during handshake — reply with a dummy FULLRESYNC
         "WAIT" => _HandleWait(args),                      // WAIT is sent by replicas after processing each command — reply with 0 replicas acknowledged for simplicity    
         "CONFIG" => _HandleConfigRequest(args),
+        "KEYS" => _FindKeys(args),
         _ => BuildError("unknown command")
     };
     return response;
+}
+
+string _FindKeys(string[] args)
+{
+    string pattern = args[4];
+
+    if (string.IsNullOrEmpty(pattern) || !File.Exists(rdbDirPath + "/" + rdbFilename))
+    {
+        return "*0\r\n";
+    }
+
+    // For simplicity, we only support the "*" pattern which matches all keys.
+    if (pattern == "*")
+    {
+        // RDB file parsing
+        using FileStream fs = File.OpenRead(rdbDirPath + "/" + rdbFilename);
+        using BinaryReader reader = new(fs, Encoding.UTF8, leaveOpen: false);
+        // Skip the RDB header (9 bytes) and version (4 bytes)
+        byte[] header = reader.ReadBytes(9);
+        if (header.Length != 9 ||
+            Encoding.ASCII.GetString(header) != "REDIS0011")
+        {
+            throw new InvalidDataException("Invalid or unsupported RDB header.");
+        }
+
+        List<ParsedEntry> entries = new();
+
+
+        while (reader.BaseStream.Position < reader.BaseStream.Length)
+        {
+            byte opCode = reader.ReadByte();
+
+            if (opCode == 0xFA)
+            {
+                _ = ReadString(reader);
+                _ = ReadString(reader);
+                continue;
+            }
+
+            if (opCode == 0xFE)
+            {
+                _ = ReadLength(reader);
+                continue;
+            }
+
+            if (opCode == 0xFB)
+            {
+                _ = ReadLength(reader);
+                _ = ReadLength(reader);
+                continue;
+            }
+
+            if (opCode == 0xFF)
+            {
+                _ = reader.ReadBytes(8);
+                break;
+            }
+
+            DateTimeOffset? expiresAtUtc = null;
+            byte valueType;
+
+            if (opCode == 0xFC)
+            {
+                ulong expireMs = reader.ReadUInt64();
+                expiresAtUtc =
+                    DateTimeOffset.FromUnixTimeMilliseconds((long)expireMs);
+                valueType = reader.ReadByte();
+            }
+            else if (opCode == 0xFD)
+            {
+                uint expireSeconds = reader.ReadUInt32();
+                expiresAtUtc = DateTimeOffset.FromUnixTimeSeconds(expireSeconds);
+                valueType = reader.ReadByte();
+            }
+            else
+            {
+                valueType = opCode;
+            }
+
+            if (valueType != 0x00)
+            {
+                throw new NotSupportedException(
+                    $"Unsupported RDB value type '{valueType}'.");
+            }
+
+            string key = ReadString(reader);
+            string value = ReadString(reader);
+
+            entries.Add(new ParsedEntry(key, value, expiresAtUtc));
+        }
+
+        return BuildRespArray(entries.Select(e => e.Key).ToArray());
+    }
+
+
+
+}
+
+static string ReadString(BinaryReader reader)
+{
+    EncodedLength encodedLength = ReadEncodedLength(reader);
+
+    if (!encodedLength.IsSpecialEncoding)
+    {
+        byte[] bytes = reader.ReadBytes((int)encodedLength.Value);
+        if (bytes.Length != (int)encodedLength.Value)
+        {
+            throw new EndOfStreamException(
+                "Unexpected end of stream while reading RDB string.");
+        }
+
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    return encodedLength.Value switch
+    {
+        0 => reader.ReadSByte().ToString(CultureInfo.InvariantCulture),
+        1 => reader.ReadInt16().ToString(CultureInfo.InvariantCulture),
+        2 => reader.ReadInt32().ToString(CultureInfo.InvariantCulture),
+        3 => throw new NotSupportedException(
+            "LZF-compressed strings are not supported."),
+        _ => throw new InvalidDataException(
+            "Invalid string encoding type in RDB data.")
+    };
+}
+
+static ulong ReadLength(BinaryReader reader)
+{
+    EncodedLength encodedLength = ReadEncodedLength(reader);
+    if (encodedLength.IsSpecialEncoding)
+    {
+        throw new InvalidDataException(
+            "Expected plain length encoding but found special encoding.");
+    }
+
+    return encodedLength.Value;
+}
+
+static EncodedLength ReadEncodedLength(BinaryReader reader)
+{
+    byte firstByte = reader.ReadByte();
+    byte topTwoBits = (byte)(firstByte >> 6);
+
+    return topTwoBits switch
+    {
+        0b00 => new EncodedLength(false, (ulong)(firstByte & 0b0011_1111)),
+        0b01 =>
+            new EncodedLength(false, (ulong)(((firstByte & 0b0011_1111) << 8) |
+                                             reader.ReadByte())),
+        0b10 => new EncodedLength(false, ReadUInt32BigEndian(reader)),
+        0b11 => new EncodedLength(true, (ulong)(firstByte & 0b0011_1111)),
+        _ => throw new InvalidDataException("Invalid RDB length encoding.")
+    };
+}
+
+static uint ReadUInt32BigEndian(BinaryReader reader)
+{
+    byte[] bytes = reader.ReadBytes(4);
+    if (bytes.Length != 4)
+    {
+        throw new EndOfStreamException(
+            "Unexpected end of stream while reading 32-bit value.");
+    }
+
+    return ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) |
+           ((uint)bytes[2] << 8) | bytes[3];
 }
 
 string _HandleConfigRequest(string[] args)
@@ -504,7 +671,7 @@ string _HandleConfigRequest(string[] args)
     string subcommand = args[4].ToUpper();
     if (subcommand == "GET")
     {
-      switch(args[6].ToLower())
+        switch (args[6].ToLower())
         {
             case "dir":
                 return BuildRespArray("dir", rdbDirPath);
@@ -1233,3 +1400,6 @@ string _PopValue(string[] args)
         return BuildNullBulkString();
     }
 }
+
+readonly record struct EncodedLength(bool IsSpecialEncoding, ulong Value);
+readonly record struct ParsedEntry(string Key, string Value, DateTimeOffset? ExpiresAtUtc);
