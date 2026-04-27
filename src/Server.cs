@@ -22,7 +22,7 @@ if (args != null && args.Length > 0)
         rdbDirPath = args[1];
     }
 
-    if(args[2] == "--dbfilename")
+    if (args.Length > 2 && args[2] == "--dbfilename")
     {
         rdbFilename = args[3];
     }
