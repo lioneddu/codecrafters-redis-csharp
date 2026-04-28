@@ -481,16 +481,17 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref List<string> subscri
 		"WAIT" => _HandleWait(args),                      // WAIT is sent by replicas after processing each command — reply with 0 replicas acknowledged for simplicity    
 		"CONFIG" => _HandleConfigRequest(args),
 		"KEYS" => _FindKeys(args),	
-		"SUBSCRIBE" => _Subscribe(args, ref subscribedChannels),
+		"SUBSCRIBE" => _Subscribe(args, ref subscribedChannels, ref isSubscribeModeActive),
 		_ => BuildError("unknown command")
 	};
 	return response;
 }
 
-string _Subscribe(string[] args, ref List<string> subscribedChannels)
+string _Subscribe(string[] args, ref List<string> subscribedChannels, ref bool isSubscribeModeActive)
 {
 	string channel = args[4];
-	if(!subscribedChannels.Contains(channel)) {
+	isSubscribeModeActive = true;
+	if (!subscribedChannels.Contains(channel)) {
 		subscribedChannels.Add(channel);
 	}
 	
