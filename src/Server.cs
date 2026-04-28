@@ -243,6 +243,9 @@ string BuildBulkString(string value) =>
 // Encodes a null bulk string: $-1\r\n (key not found / nil result)
 string BuildNullBulkString() => "$-1\r\n";
 
+// Encodes a null array reply: *-1\r\n (element not found)
+string BuildNullArray() => "*-1\r\n";
+
 // Encodes an integer reply: :<value>\r\n
 string BuildInteger(int value) => $":{value}\r\n";
 
@@ -519,13 +522,13 @@ string _GetGeoPos(string[] args)
 			}
 			return null;
 		}).ToArray();
-	
+
 		response = BuildRespArrayRaw(positions.Select(pos => pos != null
 			? BuildRespArrayRaw(new[] {
-				BuildBulkString(pos.Value.longitude.ToString(CultureInfo.InvariantCulture)),
-				BuildBulkString(pos.Value.latitude.ToString(CultureInfo.InvariantCulture))
+				BuildBulkString(pos.Value.longitude.ToString("R", CultureInfo.InvariantCulture)),
+				BuildBulkString(pos.Value.latitude.ToString("R", CultureInfo.InvariantCulture))
 			})
-			: BuildRespArrayRaw(Enumerable.Empty<string>())));
+			: BuildNullArray()));
 	}
 
 	return response;
