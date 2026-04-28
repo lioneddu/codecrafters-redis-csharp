@@ -251,8 +251,17 @@ string BuildRespArray(params string[] parts)
 {
 	var sb = new StringBuilder();
 	sb.Append($"*{parts.Length}\r\n");
-	foreach (string part in parts)
-		sb.Append(BuildBulkString(part));
+	
+	foreach (string part in parts) {
+		if (int.TryParse(part, out int intValue)) {
+			sb.Append(BuildInteger(intValue));
+		}
+		else {
+
+			sb.Append(BuildBulkString(part));
+		}
+	}
+
 	return sb.ToString();
 }
 
@@ -383,7 +392,7 @@ void HandleClient(Socket client)
 		}
 
 		// Route command to the appropriate handler
-		string response = _HandleRequest(ref commandQueue,ref subscribedChannels, ref isMultiCommandActive, args, command);
+		string response = _HandleRequest(ref commandQueue, ref subscribedChannels, ref isMultiCommandActive, args, command);
 
 		Console.WriteLine($"Response: {response}");
 		client.Send(Encoding.UTF8.GetBytes(response));
@@ -471,7 +480,7 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref List<string> subscri
 		"PSYNC" => BuildSimpleString($"FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0"), // PSYNC is sent by replicas during handshake — reply with a dummy FULLRESYNC
 		"WAIT" => _HandleWait(args),                      // WAIT is sent by replicas after processing each command — reply with 0 replicas acknowledged for simplicity    
 		"CONFIG" => _HandleConfigRequest(args),
-		"KEYS" => _FindKeys(args),	
+		"KEYS" => _FindKeys(args),
 		"SUBSCRIBE" => _Subscribe(args, ref subscribedChannels),
 		_ => BuildError("unknown command")
 	};
@@ -482,13 +491,13 @@ string _Subscribe(string[] args, ref List<string> subscribedChannels)
 {
 	string channel = args[4];
 	subscribedChannels.Add(channel);
-	
-	return BuildRespArray("subscribe", channel) + BuildInteger(subscribedChannels.Count);
+
+	return BuildRespArray("subscribe", channel, subscribedChannels.Count.ToString());
 }
 
 void LoadRdbFile(string filePath)
 {
-	if(!File.Exists(filePath)) return;
+	if (!File.Exists(filePath)) return;
 
 	Console.WriteLine($"Loading RDB file from {filePath}...");
 	// RDB file parsing
