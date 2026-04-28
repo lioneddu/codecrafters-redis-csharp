@@ -477,6 +477,7 @@ void LoadRdbFile(string filePath)
 {
 	if(!File.Exists(filePath)) return;
 
+	Console.WriteLine($"Loading RDB file from {filePath}...");
 	// RDB file parsing
 	using FileStream fs = File.OpenRead(filePath);
 	using BinaryReader reader = new(fs, Encoding.UTF8, leaveOpen: false);
