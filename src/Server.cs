@@ -475,6 +475,9 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
 
 void LoadRdbFile(string filePath)
 {
+	if (filePath == null) throw new ArgumentNullException();
+	if(!File.Exists(filePath)) throw new FileNotFoundException("RDB file not found.", filePath);
+
 	// RDB file parsing
 	using FileStream fs = File.OpenRead(filePath);
 	using BinaryReader reader = new(fs, Encoding.UTF8, leaveOpen: false);
