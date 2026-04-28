@@ -453,7 +453,7 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref List<string> subscri
 	}
 
 	string response = command switch {
-		"PING" => isSubscribeModeActive ? BuildRespArray("PONG", "") : BuildSimpleString("PONG"),
+		"PING" => isSubscribeModeActive ? BuildRespArray("pong", "") : BuildSimpleString("PONG"),
 		"ECHO" => BuildBulkString(args[4]),
 		"GET" => _GetValue(args, ref isMultiCommandActive, ref commandQueue),
 		"SET" => _SetValue(args, ref isMultiCommandActive, ref commandQueue),
