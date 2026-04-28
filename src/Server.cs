@@ -561,6 +561,8 @@ string _HandleAcl(string[] args)
         {
             yield return BuildBulkString("flags");
             yield return BuildRespArray("nopass");
+            yield return BuildBulkString("passwords");
+            yield return BuildRespArray();
         }
         return BuildRespArrayRaw(BuildGetUserResponse());
         //return BuildRespArrayRaw(new[] {
