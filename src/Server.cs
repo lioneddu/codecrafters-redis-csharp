@@ -501,9 +501,14 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 		"ZREM" => _RemoveSortedSetMember(args),
 		"GEOADD" => _AddGeo(args),
 		"GEOPOS" => _GetGeoPos(args),
+        "GEODIST" => _GeoDist(args),
 		_ => BuildError("unknown command")
 	};
 	return response;
+}
+string _GeoDist(string[] args)
+{
+    
 }
 
 string _GetGeoPos(string[] args)
