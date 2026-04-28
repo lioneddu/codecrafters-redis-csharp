@@ -491,9 +491,28 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 		"UNSUBSCRIBE" => _Unsubscribe(args, ref isSubscribeModeActive, client),
 		"PUBLISH" => _Publish(args),
 		"ZADD" => _AddSortedSet(args),
+		"ZRANK" => _GetSortedSetRank(args),
 		_ => BuildError("unknown command")
 	};
 	return response;
+}
+
+string _GetSortedSetRank(string[] args)
+{
+	string key = args[4];
+	string member = args[6];
+
+	lock (lockObj) {
+		if (!zSetScores.ContainsKey(key) || !zSetScores[key].ContainsKey(member)) {
+			return BuildNullBulkString();
+		}
+		double score = zSetScores[key][member];
+		var sortedSet = zSetSorted[key];
+		int rank = sortedSet.TakeWhile(item => item.score < score ||
+											 (item.score == score && string.Compare(item.member, member) < 0))
+							.Count();
+		return BuildInteger(rank);
+	}
 }
 
 string _AddSortedSet(string[] args)
