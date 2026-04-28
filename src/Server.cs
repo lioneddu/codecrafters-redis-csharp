@@ -519,6 +519,10 @@ string _AddGeo(string[] args)
 	double latitude = double.Parse(args[8], CultureInfo.InvariantCulture);
 	string member = args[10];
 
+	if(longitude < -180 || longitude > 180 || latitude < -85.05112878 || latitude > 85.05112878) {
+		return BuildError($"invalid longitude,latitude pair {longitude},{latitude}");
+	}
+
 	double geohash = _EncodeGeohash(longitude, latitude);
 
 	lock (lockObj) {
