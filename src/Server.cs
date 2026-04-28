@@ -516,7 +516,7 @@ string _GetSortedSetRange(string[] args)
 		if (start < 0) start = 0;
 		if (end >= count) end = count - 1;
 		if (start > end || start >= count) {
-			return BuildInteger(0);
+			return BuildRespArray("");
 		}
 		var rangeItems = sortedSet.Skip(start).Take(end - start + 1);
 
