@@ -392,7 +392,7 @@ void HandleClient(Socket client)
 		}
 
 		// Route command to the appropriate handler
-		string response = _HandleRequest(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive ,args, command, client);
+		string response = _HandleRequest(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, args, command, client);
 
 		Console.WriteLine($"Response: {response}");
 		client.Send(Encoding.UTF8.GetBytes(response));
@@ -486,7 +486,7 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 		"PSYNC" => BuildSimpleString($"FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0"), // PSYNC is sent by replicas during handshake — reply with a dummy FULLRESYNC
 		"WAIT" => _HandleWait(args),                      // WAIT is sent by replicas after processing each command — reply with 0 replicas acknowledged for simplicity    
 		"CONFIG" => _HandleConfigRequest(args),
-		"KEYS" => _FindKeys(args),	
+		"KEYS" => _FindKeys(args),
 		"SUBSCRIBE" => _Subscribe(args, ref isSubscribeModeActive, client),
 		"UNSUBSCRIBE" => _Unsubscribe(args, ref isSubscribeModeActive, client),
 		"PUBLISH" => _Publish(args),
@@ -496,9 +496,81 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 		"ZCARD" => _GetSortedSetCard(args),
 		"ZSCORE" => _GetSortedSetScore(args),
 		"ZREM" => _RemoveSortedSetMember(args),
+		"GEOADD" => _AddGeo(args),
 		_ => BuildError("unknown command")
 	};
 	return response;
+}
+
+string _AddSortedSet(string[] args)
+{
+	lock (lockObj) {
+		string key = args[4];
+		double score = double.Parse(args[6], CultureInfo.InvariantCulture);
+		string member = args[8];
+		return BuildInteger(_UpsertSortedSetMember(key, score, member));
+	}
+}
+
+string _AddGeo(string[] args)
+{
+	string key = args[4];
+	double longitude = double.Parse(args[6], CultureInfo.InvariantCulture);
+	double latitude = double.Parse(args[8], CultureInfo.InvariantCulture);
+	string member = args[10];
+
+	double geohash = _EncodeGeohash(longitude, latitude);
+
+	lock (lockObj) {
+		return BuildInteger(_UpsertSortedSetMember(key, geohash, member));
+	}
+}
+
+double _EncodeGeohash(double longitude, double latitude)
+{
+	double lonNorm = (longitude + 180) / 360; // Normalize longitude from [-180, 180] to [0, 1]
+	double latNorm = (latitude + 90) / 180;   // Normalize latitude from [-90, 90] to [0, 1]
+
+	//Convert normalized coordinates to a single 52-bit geohash value
+	ulong geohash = 0;
+	int precision = 26; // 26 bits for longitude, 26 bits for latitude
+	for (int i = 0; i < precision; i++) {
+		geohash <<= 1;
+		if (lonNorm >= 0.5) {
+			geohash |= 1;
+			lonNorm -= 0.5;
+		}
+		lonNorm *= 2;
+		geohash <<= 1;
+		if (latNorm >= 0.5) {
+			geohash |= 1;
+			latNorm -= 0.5;
+		}
+		latNorm *= 2;
+	}
+
+	return (double) geohash;
+}
+
+// Upserts a member with the given score into the sorted set for the given key.
+// Returns 1 if the member is new, 0 if it was updated.
+int _UpsertSortedSetMember(string key, double score, string member)
+{
+	if (!zSetScores.ContainsKey(key)) {
+		zSetScores[key] = new Dictionary<string, double>();
+		zSetSorted[key] = new SortedSet<(double score, string member)>();
+	}
+	bool isNewMember = !zSetScores[key].ContainsKey(member);
+
+	if (!isNewMember) {
+		double oldScore = zSetScores[key][member];
+		zSetSorted[key].Remove((oldScore, member));
+	}
+
+	zSetScores[key][member] = score;
+	zSetSorted[key].Add((score, member));
+
+	return isNewMember ? 1 : 0;
 }
 
 string _RemoveSortedSetMember(string[] args)
@@ -515,14 +587,14 @@ string _RemoveSortedSetMember(string[] args)
 		zSetScores[key].Remove(member);
 		return BuildInteger(1);
 	}
-	
+
 }
 
 string _GetSortedSetScore(string[] args)
 {
 	string key = args[4];
 	string member = args[6];
-	
+
 	lock (lockObj) {
 		if (!zSetScores.ContainsKey(key) || !zSetScores[key].ContainsKey(member)) {
 			return BuildNullBulkString();
@@ -586,34 +658,6 @@ string _GetSortedSetRank(string[] args)
 	}
 }
 
-string _AddSortedSet(string[] args)
-{
-	lock (lockObj) {
-		string key = args[4];
-		double score = double.Parse(args[6], CultureInfo.InvariantCulture);
-		string member = args[8];
-
-		if (!zSetScores.ContainsKey(key)) {
-			Console.WriteLine("Initializing new sorted set for key: " + key);
-			zSetScores[key] = new Dictionary<string, double>();
-			zSetSorted[key] = new SortedSet<(double score, string member)>();
-		}
-		bool isNewMember = !zSetScores[key].ContainsKey(member);
-
-		Console.WriteLine("Adding/updating member '" + member + "' with score " + score + " to sorted set '" + key + "'");
-
-		if (!isNewMember) {
-			double oldScore = zSetScores[key][member];
-			zSetSorted[key].Remove((oldScore, member));
-		}
-
-		zSetScores[key][member] = score;
-		zSetSorted[key].Add((score, member));
-
-		return isNewMember ? BuildInteger(1) : BuildInteger(0);
-	}
-}
-
 string _Unsubscribe(string[] args, ref bool isSubscribeModeActive, Socket client)
 {
 	string channel = args[4];
@@ -647,11 +691,10 @@ string _Publish(string[] args)
 	string channel = args[4];
 	string message = args[6];
 
-	if(!channelSubscribers.ContainsKey(channel))
+	if (!channelSubscribers.ContainsKey(channel))
 		return BuildInteger(0);
 
-	foreach (Socket client in channelSubscribers[channel])
-	{
+	foreach (Socket client in channelSubscribers[channel]) {
 		// Send the message to each subscriber
 		client.Send(Encoding.UTF8.GetBytes(BuildRespArray("message", channel, message)));
 	}
@@ -664,17 +707,16 @@ string _Subscribe(string[] args, ref bool isSubscribeModeActive, Socket client) 
 	string channel = args[4];
 	isSubscribeModeActive = true;
 	int subscribedChannels = 0;
-	if (client != null) { 
+	if (client != null) {
 
 		lock (lockObj) {
 			if (!channelSubscribers.ContainsKey(channel))
 				channelSubscribers[channel] = new List<Socket>();
 
 			channelSubscribers[channel].Add(client);
-			
-			foreach(var channelSubscribers in channelSubscribers.Values)
-			{
-				if(channelSubscribers.Contains(client))
+
+			foreach (var channelSubscribers in channelSubscribers.Values) {
+				if (channelSubscribers.Contains(client))
 					subscribedChannels++;
 			}
 		}
@@ -692,7 +734,7 @@ string _Subscribe(string[] args, ref bool isSubscribeModeActive, Socket client) 
 
 void LoadRdbFile(string filePath)
 {
-	if(!File.Exists(filePath)) return;
+	if (!File.Exists(filePath)) return;
 
 	Console.WriteLine($"Loading RDB file from {filePath}...");
 	// RDB file parsing
