@@ -349,6 +349,8 @@ void HandleClient(Socket client)
 {
 	byte[] buffer = new byte[1024];
 	Queue<string[]> commandQueue = new();
+	List<string> subscribedChannels = new();
+
 	bool isMultiCommandActive = false;
 	while (true) {
 		int bytesRead = client.Receive(buffer);
@@ -379,7 +381,7 @@ void HandleClient(Socket client)
 		}
 
 		// Route command to the appropriate handler
-		string response = _HandleRequest(ref commandQueue, ref isMultiCommandActive, args, command);
+		string response = _HandleRequest(ref commandQueue,ref subscribedChannels, ref isMultiCommandActive, args, command);
 
 		Console.WriteLine($"Response: {response}");
 		client.Send(Encoding.UTF8.GetBytes(response));
@@ -405,7 +407,7 @@ void HandleClient(Socket client)
 
 // ─── Transaction helpers ────────────────────────────────────────────────────
 
-string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue)
+string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue, ref List<string> subscribedChannels)
 {
 	if (isMultiCommandActive) {
 		isMultiCommandActive = false;
@@ -414,14 +416,14 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
 		if (commandQueue.Count == 0)
 			return "*0\r\n";
 
-		return _RunQueuedCommands(ref commandQueue, ref isMultiCommandActive);
+		return _RunQueuedCommands(ref commandQueue, ref subscribedChannels, ref isMultiCommandActive);
 	}
 	else {
 		return BuildError("EXEC without MULTI");
 	}
 }
 
-string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref bool isMultiCommandActive)
+string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isMultiCommandActive)
 {
 	// Execute every queued command and collect their individual responses
 	List<string> responses = new List<string>();
@@ -430,14 +432,14 @@ string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref bool isMultiComm
 		string queuedCommand = queuedArgs[2];
 		Console.Write(queuedCommand);
 		Console.WriteLine(" with args: " + string.Join(", ", queuedArgs.Skip(3)));
-		responses.Add(_HandleRequest(ref commandQueue, ref isMultiCommandActive, queuedArgs, queuedCommand));
+		responses.Add(_HandleRequest(ref commandQueue, ref subscribedChannels, ref isMultiCommandActive, queuedArgs, queuedCommand));
 	}
 	return BuildRespArrayRaw(responses);
 }
 
 // ─── Command dispatcher ──────────────────────────────────────────────────────
 
-string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandActive, string[] args, string command)
+string _HandleRequest(ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isMultiCommandActive, string[] args, string command)
 {
 	string response = command switch {
 		"PING" => BuildSimpleString("PONG"),
@@ -460,17 +462,26 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isMultiCommandA
 		"XREAD" => _ReadStream(args),
 		"INCR" => _IncrValue(args, ref commandQueue, ref isMultiCommandActive),
 		"MULTI" => _MultiCommand(args, ref isMultiCommandActive),
-		"EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue),
+		"EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue, ref subscribedChannels),
 		"DISCARD" => _DiscardTransaction(ref commandQueue, ref isMultiCommandActive),
 		"INFO" => _GetInfo(args),
 		"REPLCONF" => BuildSimpleString("OK"),         // REPLCONF is sent by replicas during handshake — always acknowledge
 		"PSYNC" => BuildSimpleString($"FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0"), // PSYNC is sent by replicas during handshake — reply with a dummy FULLRESYNC
 		"WAIT" => _HandleWait(args),                      // WAIT is sent by replicas after processing each command — reply with 0 replicas acknowledged for simplicity    
 		"CONFIG" => _HandleConfigRequest(args),
-		"KEYS" => _FindKeys(args),
+		"KEYS" => _FindKeys(args),	
+		"SUBSCRIBE" => _Subscribe(args, ref subscribedChannels),
 		_ => BuildError("unknown command")
 	};
 	return response;
+}
+
+string _Subscribe(string[] args, ref List<string> subscribedChannels)
+{
+	string channel = args[4];
+	subscribedChannels.Add(channel);
+	
+	return BuildRespArray("subscribe", channel, subscribedChannels.Count.ToString());
 }
 
 void LoadRdbFile(string filePath)
