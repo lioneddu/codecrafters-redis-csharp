@@ -494,9 +494,24 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 		"ZRANK" => _GetSortedSetRank(args),
 		"ZRANGE" => _GetSortedSetRange(args),
 		"ZCARD" => _GetSortedSetCard(args),
+		"ZSCORE" => _GetSortedSetScore(args),
 		_ => BuildError("unknown command")
 	};
 	return response;
+}
+
+string _GetSortedSetScore(string[] args)
+{
+	string key = args[4];
+	string member = args[6];
+	
+	lock (lockObj) {
+		if (!zSetScores.ContainsKey(key) || !zSetScores[key].ContainsKey(member)) {
+			return BuildNullBulkString();
+		}
+		double score = zSetScores[key][member];
+		return BuildBulkString(score.ToString(CultureInfo.InvariantCulture));
+	}
 }
 
 string _GetSortedSetCard(string[] args)
