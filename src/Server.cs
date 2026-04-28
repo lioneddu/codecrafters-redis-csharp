@@ -509,29 +509,26 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 string _GetGeoPos(string[] args)
 {
 	string key = args[4];
-	string response = BuildRespArrayRaw(new[] { BuildNullBulkString() });
-	
-	if(zSetScores.ContainsKey(key)) {
-		Console.WriteLine($"Getting geohash for key: {key}");
-		var members = args.Skip(6).Where((_, i) => i % 2 == 0).ToArray();
-		Console.WriteLine("Members to get geohash for: " + string.Join(", ", members));
-		var positions = members.Select(member => {
-			if (zSetScores[key].ContainsKey(member)) {
-				Console.WriteLine("Decoding geohash for member: " + member);
-				return _DecodeGeohash(zSetScores[key][member]);
-			}
-			return null;
-		}).ToArray();
+	var members = args.Skip(6).Where((_, i) => i % 2 == 0).ToArray();
 
-		response = BuildRespArrayRaw(positions.Select(pos => pos != null
-			? BuildRespArrayRaw(new[] {
-				BuildBulkString(pos.Value.longitude.ToString("R", CultureInfo.InvariantCulture)),
-				BuildBulkString(pos.Value.latitude.ToString("R", CultureInfo.InvariantCulture))
-			})
-			: BuildNullArray()));
+	// If the key doesn't exist, return a null array for each requested member
+	if (!zSetScores.ContainsKey(key)) {
+		return BuildRespArrayRaw(members.Select(_ => BuildNullArray()));
 	}
 
-	return response;
+	var positions = members.Select(member => {
+		if (zSetScores[key].ContainsKey(member)) {
+			return _DecodeGeohash(zSetScores[key][member]);
+		}
+		return null;
+	}).ToArray();
+
+	return BuildRespArrayRaw(positions.Select(pos => pos != null
+		? BuildRespArrayRaw(new[] {
+			BuildBulkString(pos.Value.longitude.ToString("R", CultureInfo.InvariantCulture)),
+			BuildBulkString(pos.Value.latitude.ToString("R", CultureInfo.InvariantCulture))
+		})
+		: BuildNullArray()));
 }
 
 (double longitude, double latitude)? _DecodeGeohash(double geohash)
