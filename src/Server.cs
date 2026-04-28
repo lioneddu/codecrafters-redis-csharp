@@ -559,7 +559,7 @@ string _FindKeys(string[] args)
 	if (pattern == "*") {
 
 
-		return BuildRespArray(entries.Select(e => e.Key).ToArray());
+		return BuildRespArray(store.Keys.ToArray());
 	}
 
 	return BuildRespArray(); // Return empty array for unsupported patterns 
