@@ -512,6 +512,7 @@ string _GetGeoPos(string[] args)
 		var members = args.Skip(6).Where((_, i) => i % 2 != 0).ToArray();
 		var positions = members.Select(member => {
 			if (zSetScores[key].ContainsKey(member)) {
+				Console.WriteLine("Decoding geohash for member: " + member);
 				return _DecodeGeohash(zSetScores[key][member]);
 			}
 			return null;
