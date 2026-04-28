@@ -534,21 +534,21 @@ string _AddGeo(string[] args)
 double _EncodeGeohash(double longitude, double latitude)
 {
 	double lonMin = -180, lonMax = 180;
-	double latMin = -90, latMax = 90;
+	double latMin = -85.05112878, latMax = 85.05112878;
 	ulong geohash = 0;
 
 	for (int i = 0; i < 52; i++) {
 		if (i % 2 == 0) {
-			// Even bits → longitude
-			double mid = (lonMin + lonMax) / 2;
-			if (longitude >= mid) { geohash |= 1UL << (51 - i); lonMin = mid; }
-			else lonMax = mid;
-		}
-		else {
-			// Odd bits → latitude
+			// Even bits → latitude
 			double mid = (latMin + latMax) / 2;
 			if (latitude >= mid) { geohash |= 1UL << (51 - i); latMin = mid; }
 			else latMax = mid;
+		}
+		else {
+			// Odd bits → longitude
+			double mid = (lonMin + lonMax) / 2;
+			if (longitude >= mid) { geohash |= 1UL << (51 - i); lonMin = mid; }
+			else lonMax = mid;
 		}
 	}
 
