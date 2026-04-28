@@ -492,9 +492,36 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 		"PUBLISH" => _Publish(args),
 		"ZADD" => _AddSortedSet(args),
 		"ZRANK" => _GetSortedSetRank(args),
+		"ZRANGE" => _GetSortedSetRange(args),
 		_ => BuildError("unknown command")
 	};
 	return response;
+}
+
+string _GetSortedSetRange(string[] args)
+{
+	string key = args[4];
+	int start = int.Parse(args[6]);
+	int end = int.Parse(args[8]);
+
+	lock (lockObj) {
+		if (!zSetSorted.ContainsKey(key)) {
+			return BuildInteger(0);
+		}
+		var sortedSet = zSetSorted[key].ToList();
+		int count = sortedSet.Count;
+		// Handle negative indices
+		if (start < 0) start = count + start;
+		if (end < 0) end = count + end;
+		if (start < 0) start = 0;
+		if (end >= count) end = count - 1;
+		if (start > end || start >= count) {
+			return BuildInteger(0);
+		}
+		var rangeItems = sortedSet.Skip(start).Take(end - start + 1);
+
+		return BuildRespArrayRaw(rangeItems.Select(item => BuildBulkString(item.member)));
+	}
 }
 
 string _GetSortedSetRank(string[] args)
