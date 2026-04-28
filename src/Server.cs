@@ -539,23 +539,23 @@ double _EncodeGeohash(double longitude, double latitude)
 
 	for (int i = 0; i < 52; i++) {
 		if (i % 2 == 0) {
-			// Even bits → latitude
-			double mid = (latMin + latMax) / 2;
-			if (latitude >= mid) { geohash |= 1UL << (51 - i); latMin = mid; }
-			else latMax = mid;
-		}
-		else {
-			// Odd bits → longitude
+			// Even bits → longitude
 			double mid = (lonMin + lonMax) / 2;
 			if (longitude >= mid) { geohash |= 1UL << (51 - i); lonMin = mid; }
 			else lonMax = mid;
+		}
+		else {
+			// Odd bits → latitude
+			double mid = (latMin + latMax) / 2;
+			if (latitude >= mid) { geohash |= 1UL << (51 - i); latMin = mid; }
+			else latMax = mid;
 		}
 	}
 
 	Console.WriteLine($"Encoding: lon={longitude}, lat={latitude}");
 	Console.WriteLine($"Got:      {geohash}");
 	Console.WriteLine($"Got bin:  {Convert.ToString((long)geohash, 2).PadLeft(52, '0')}");
-	Console.WriteLine($"Exp bin:  {Convert.ToString(106592671473805L, 2).PadLeft(52, '0')}");
+	Console.WriteLine($"Exp bin:  {Convert.ToString(755535534939195L, 2).PadLeft(52, '0')}");
 
 	return (double)geohash;
 }
