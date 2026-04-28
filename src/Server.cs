@@ -46,11 +46,7 @@ else {
 	Console.WriteLine("Using default port: 6379");
 }
 
-if (!string.IsNullOrEmpty(rdbDirPath) && !string.IsNullOrEmpty(rdbFilename)) {
 
-	LoadRdbFile(rdbDirPath + "\\" + rdbFilename);
-
-}
 
 server.Start();
 
@@ -72,6 +68,12 @@ object lockObj = new object();
 
 if (role == "slave") {
 	Task.Run(() => _ConnectToMaster(masterHost, masterPort));
+}
+
+if (!string.IsNullOrEmpty(rdbDirPath) && !string.IsNullOrEmpty(rdbFilename)) {
+
+	LoadRdbFile(rdbDirPath + "\\" + rdbFilename);
+
 }
 
 async Task _ConnectToMaster(string masterHost, string masterPort)
