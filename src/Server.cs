@@ -545,6 +545,7 @@ void LoadRdbFile(string filePath)
 	}
 
 	foreach (var entry in entries) {
+		Console.WriteLine(entry);
 		store[entry.Key] = (entry.Value, entry.ExpiresAtUtc?.DateTime ?? DateTime.MaxValue);
 	}
 }
