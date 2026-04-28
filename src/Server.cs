@@ -499,8 +499,8 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 string _AddSortedSet(string[] args)
 {
 	string key = args[4];
-	string member = args[6];
-	double score = double.Parse(args[8]);
+	double score = double.Parse(args[6]);
+	string member = args[8];
 
 	if (!zSetScores.ContainsKey(key))
 	{
