@@ -525,7 +525,7 @@ string _GetGeoPos(string[] args)
 				BuildBulkString(pos.Value.longitude.ToString(CultureInfo.InvariantCulture)),
 				BuildBulkString(pos.Value.latitude.ToString(CultureInfo.InvariantCulture))
 			})
-			: BuildNullBulkString()));
+			: BuildRespArrayRaw(Enumerable.Empty<string>())));
 	}
 
 	return response;
