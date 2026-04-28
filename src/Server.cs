@@ -594,7 +594,7 @@ string _HandleAcl(string[] args)
 
             var inputBytes = Encoding.UTF8.GetBytes(args[8].Replace(">", ""));
             var inputHash = SHA256.HashData(inputBytes);
-            password = Convert.ToHexString(inputHash);
+            password = Convert.ToHexString(inputHash).ToLowerInvariant();
             return BuildSimpleString("OK");
         }
     }
