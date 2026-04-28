@@ -501,7 +501,7 @@ string _Publish(string[] args)
 	foreach (Socket client in channelSubscribers[channel])
 	{
 		// Send the message to each subscriber
-		
+		client.Send(Encoding.UTF8.GetBytes(BuildRespArray("message", channel, message)));
 	}
 
 	return BuildInteger(channelSubscribers[channel].Count);
