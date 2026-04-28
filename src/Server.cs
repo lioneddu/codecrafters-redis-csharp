@@ -72,7 +72,7 @@ if (role == "slave") {
 
 if (!string.IsNullOrEmpty(rdbDirPath) && !string.IsNullOrEmpty(rdbFilename)) {
 
-	LoadRdbFile(rdbDirPath + "\\" + rdbFilename);
+	LoadRdbFile(rdbDirPath + "/" + rdbFilename);
 
 }
 
