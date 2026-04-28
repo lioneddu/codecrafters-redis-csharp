@@ -497,9 +497,68 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 		"ZSCORE" => _GetSortedSetScore(args),
 		"ZREM" => _RemoveSortedSetMember(args),
 		"GEOADD" => _AddGeo(args),
+		"GEOPOS" => _GetGeoPos(args),
 		_ => BuildError("unknown command")
 	};
 	return response;
+}
+
+string _GetGeoPos(string[] args)
+{
+	string key = args[4];
+	string response = BuildRespArrayRaw(new[] { BuildNullBulkString() });
+	
+	if(zSetScores.ContainsKey(key)) {
+		var members = args.Skip(6).Where((_, i) => i % 2 != 0).ToArray();
+		var positions = members.Select(member => {
+			if (zSetScores[key].ContainsKey(member)) {
+				return _DecodeGeohash(zSetScores[key][member]);
+			}
+			return null;
+		}).ToArray();
+	
+		response = BuildRespArrayRaw(positions.Select(pos => pos != null
+			? BuildRespArrayRaw(new[] {
+				BuildBulkString(pos.Value.longitude.ToString(CultureInfo.InvariantCulture)),
+				BuildBulkString(pos.Value.latitude.ToString(CultureInfo.InvariantCulture))
+			})
+			: BuildNullBulkString()));
+	}
+
+	return response;
+}
+
+(double longitude, double latitude)? _DecodeGeohash(double geohash)
+{
+	ulong hash = (ulong)geohash;
+	int precision = 52;
+	double lonMin = -180, lonMax = 180;
+	double latMin = -85.05112878, latMax = 85.05112878;
+
+	for (int i = 0; i < precision; i++) {
+		if (i % 2 == 0) {
+			// Even bits → longitude
+			double mid = (lonMin + lonMax) / 2;
+			if ((hash & (1UL << (precision - 1 - i))) != 0) {
+				lonMin = mid;
+			}
+			else {
+				lonMax = mid;
+			}
+		}
+		else {
+			// Odd bits → latitude
+			double mid = (latMin + latMax) / 2;
+			if ((hash & (1UL << (precision - 1 - i))) != 0) {
+				latMin = mid;
+			}
+			else {
+				latMax = mid;
+			}
+		}
+	}
+
+	return ((lonMin + lonMax) / 2, (latMin + latMax) / 2);
 }
 
 string _AddSortedSet(string[] args)
