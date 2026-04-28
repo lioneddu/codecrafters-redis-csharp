@@ -552,6 +552,11 @@ double _EncodeGeohash(double longitude, double latitude)
 		}
 	}
 
+	Console.WriteLine($"Encoding: lon={longitude}, lat={latitude}");
+	Console.WriteLine($"Got:      {geohash}");
+	Console.WriteLine($"Got bin:  {Convert.ToString((long)geohash, 2).PadLeft(52, '0')}");
+	Console.WriteLine($"Exp bin:  {Convert.ToString(106592671473805L, 2).PadLeft(52, '0')}");
+
 	return (double)geohash;
 }
 
