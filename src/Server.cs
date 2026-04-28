@@ -354,6 +354,8 @@ void HandleClient(Socket client)
 	List<string> subscribedChannels = new();
 
 	bool isMultiCommandActive = false;
+	bool isSubscribeModeActive = false;
+
 	while (true) {
 		int bytesRead = client.Receive(buffer);
 		if (bytesRead == 0) break; // Client disconnected
@@ -383,7 +385,7 @@ void HandleClient(Socket client)
 		}
 
 		// Route command to the appropriate handler
-		string response = _HandleRequest(ref commandQueue,ref subscribedChannels, ref isMultiCommandActive, args, command);
+		string response = _HandleRequest(ref commandQueue,ref subscribedChannels, ref isMultiCommandActive, ref isSubscribeModeActive args, command);
 
 		Console.WriteLine($"Response: {response}");
 		client.Send(Encoding.UTF8.GetBytes(response));
@@ -441,8 +443,14 @@ string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref List<string> sub
 
 // ─── Command dispatcher ──────────────────────────────────────────────────────
 
-string _HandleRequest(ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isMultiCommandActive, string[] args, string command)
+string _HandleRequest(ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isSubscribeModeActive, ref bool isMultiCommandActive, string[] args, string command)
 {
+	string allowedSubscribeCommands = "SUBSCRIBE|PSUBSCRIBE|UNSUBSCRIBE|PUNSUBSCRIBE|PING|QUIT";
+
+	if (isSubscribeModeActive && !allowedSubscribeCommands.Contains(command)) {
+		return BuildError($"Can't execute '{command}': only (P|S)SUBSCRIBE / (P|S)UNSUBSCRIBE / PING / QUIT / RESET are allowed in this context");
+	}
+
 	string response = command switch {
 		"PING" => BuildSimpleString("PONG"),
 		"ECHO" => BuildBulkString(args[4]),
