@@ -530,25 +530,29 @@ string _AddGeo(string[] args)
 	}
 }
 
+// Encodes longitude and latitude into a 52-bit geohash score compatible with Redis
 double _EncodeGeohash(double longitude, double latitude)
 {
-	double lonNorm = (longitude + 180) / 360; // Normalize longitude from [-180, 180] to [0, 1]
-	double latNorm = (latitude + 90) / 180;   // Normalize latitude from [-90, 90] to [0, 1]
-
-	//Convert normalized coordinates to a single 52-bit geohash value
+	double lonMin = -180, lonMax = 180;
+	double latMin = -90, latMax = 90;
 	ulong geohash = 0;
-	int precision = 26; // 26 bits for longitude, 26 bits for latitude
-	for (int i = precision - 1; i >= 0; i--) {
-		// Extract 1 bit from longitude and place it at position 2*i+1
-		ulong lonBit = (ulong)(lonNorm * (1L << 26)) >> i & 1;
-		// Extract 1 bit from latitude and place it at position 2*i
-		ulong latBit = (ulong)(latNorm * (1L << 26)) >> i & 1;
 
-		geohash |= lonBit << (2 * i + 1);
-		geohash |= latBit << (2 * i);
+	for (int i = 0; i < 52; i++) {
+		if (i % 2 == 0) {
+			// Even bits → longitude
+			double mid = (lonMin + lonMax) / 2;
+			if (longitude >= mid) { geohash |= 1UL << (51 - i); lonMin = mid; }
+			else lonMax = mid;
+		}
+		else {
+			// Odd bits → latitude
+			double mid = (latMin + latMax) / 2;
+			if (latitude >= mid) { geohash |= 1UL << (51 - i); latMin = mid; }
+			else latMax = mid;
+		}
 	}
 
-	return (double) geohash;
+	return (double)geohash;
 }
 
 // Upserts a member with the given score into the sorted set for the given key.
