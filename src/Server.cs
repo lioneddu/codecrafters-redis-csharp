@@ -493,9 +493,21 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 		"ZADD" => _AddSortedSet(args),
 		"ZRANK" => _GetSortedSetRank(args),
 		"ZRANGE" => _GetSortedSetRange(args),
+		"ZCARD" => _GetSortedSetCard(args),
 		_ => BuildError("unknown command")
 	};
 	return response;
+}
+
+string _GetSortedSetCard(string[] args)
+{
+	string key = args[4];
+	lock (lockObj) {
+		if (!zSetSorted.ContainsKey(key)) {
+			return BuildInteger(0);
+		}
+		return BuildInteger(zSetSorted[key].Count);
+	}
 }
 
 string _GetSortedSetRange(string[] args)
