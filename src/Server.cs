@@ -277,6 +277,9 @@ string BuildError(string message) => $"-ERR {message}\r\n";
 // Encodes an error reply: -WRONGPASS <message>\r\n
 string BuildWrongPassError(string message) => $"-WRONGPASS {message}\r\n";
 
+// Encodes an error reply: -NOAUTH <message>\r\n
+string BuildNoAuthError(string message) => $"-NOAUTH {message}\r\n";
+
 
 // Encodes a RESP array from an arbitrary number of string parts.
 // Each part is encoded as a bulk string inside the array.
@@ -397,6 +400,7 @@ void HandleClient(Socket client)
 
     bool isMultiCommandActive = false;
     bool isSubscribeModeActive = false;
+    bool isAuthenticated = string.IsNullOrEmpty(password); // If no password is set, clients are considered authenticated by default
 
     while (true)
     {
@@ -410,6 +414,14 @@ void HandleClient(Socket client)
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
         string command = args[2];
+
+        if(!isAuthenticated && command.ToUpper() != "AUTH")
+        {
+            string error = BuildNoAuthError("Authentication required.");
+            Console.WriteLine($"Response: {error}");
+            client.Send(Encoding.UTF8.GetBytes(error));
+            continue;
+        }
 
         // REPLCONF ACK arrives from a replica in response to GETACK.
         // Update its offset and do NOT send any response back.
