@@ -495,9 +495,26 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 		"ZRANGE" => _GetSortedSetRange(args),
 		"ZCARD" => _GetSortedSetCard(args),
 		"ZSCORE" => _GetSortedSetScore(args),
+		"ZREM" => _RemoveSortedSetMember(args),
 		_ => BuildError("unknown command")
 	};
 	return response;
+}
+
+string _RemoveSortedSetMember(string[] args)
+{
+	string key = args[4];
+	string member = args[6];
+
+	lock (lockObj) {
+		if (!zSetScores.ContainsKey(key) || !zSetScores[key].ContainsKey(member)) {
+			return BuildInteger(0);
+		}
+		zSetScores[key].Remove(member);
+		zSetSorted[key].Remove((zSetScores[key][member], member));
+		return BuildInteger(1);
+	}
+	
 }
 
 string _GetSortedSetScore(string[] args)
