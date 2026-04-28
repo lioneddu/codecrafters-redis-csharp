@@ -538,19 +538,14 @@ double _EncodeGeohash(double longitude, double latitude)
 	//Convert normalized coordinates to a single 52-bit geohash value
 	ulong geohash = 0;
 	int precision = 26; // 26 bits for longitude, 26 bits for latitude
-	for (int i = 0; i < precision; i++) {
-		geohash <<= 1;
-		if (lonNorm >= 0.5) {
-			geohash |= 1;
-			lonNorm -= 0.5;
-		}
-		lonNorm *= 2;
-		geohash <<= 1;
-		if (latNorm >= 0.5) {
-			geohash |= 1;
-			latNorm -= 0.5;
-		}
-		latNorm *= 2;
+	for (int i = precision - 1; i >= 0; i--) {
+		// Extract 1 bit from longitude and place it at position 2*i+1
+		ulong lonBit = (ulong)(lonNorm * (1L << 26)) >> i & 1;
+		// Extract 1 bit from latitude and place it at position 2*i
+		ulong latBit = (ulong)(latNorm * (1L << 26)) >> i & 1;
+
+		geohash |= lonBit << (2 * i + 1);
+		geohash |= latBit << (2 * i);
 	}
 
 	return (double) geohash;
