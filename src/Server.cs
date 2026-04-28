@@ -544,9 +544,30 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
         "GEODIST" => _GeoDist(args),
         "GEOSEARCH" => _GeoSearch(args),
         "ACL" => _HandleAcl(args),
+        "AUTH" => _HandleAuth(args),
         _ => BuildError("unknown command")
     };
     return response;
+}
+
+string _HandleAuth(string[] args)
+{
+    string username = args[4];
+    string currentPassword = args[6];
+
+    var inputBytes = Encoding.UTF8.GetBytes(args[8]);
+    var inputHash = SHA256.HashData(inputBytes);
+    currentPassword = Convert.ToHexString(inputHash).ToLowerInvariant();
+
+    if(currentPassword != password)
+    {
+        return BuildError("WRONGPASS invalid username-password pair or user is disabled.");
+    }
+    else
+    {
+        return BuildSimpleString("OK");
+    }
+    
 }
 
 string _HandleAcl(string[] args)
