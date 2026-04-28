@@ -481,7 +481,9 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref List<string> subscri
 string _Subscribe(string[] args, ref List<string> subscribedChannels)
 {
 	string channel = args[4];
-	subscribedChannels.Add(channel);
+	if(!subscribedChannels.Contains(channel)) {
+		subscribedChannels.Add(channel);
+	}
 	
 	IEnumerable<string> BuildSubscribeResponse(int channelsCount)
 	{
