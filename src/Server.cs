@@ -555,7 +555,7 @@ string _HandleAuth(string[] args)
     string username = args[4];
     string currentPassword = args[6];
 
-    var inputBytes = Encoding.UTF8.GetBytes(args[8]);
+    var inputBytes = Encoding.UTF8.GetBytes(currentPassword);
     var inputHash = SHA256.HashData(inputBytes);
     currentPassword = Convert.ToHexString(inputHash).ToLowerInvariant();
 
