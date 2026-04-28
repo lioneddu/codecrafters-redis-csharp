@@ -510,8 +510,9 @@ string _RemoveSortedSetMember(string[] args)
 		if (!zSetScores.ContainsKey(key) || !zSetScores[key].ContainsKey(member)) {
 			return BuildInteger(0);
 		}
-		zSetScores[key].Remove(member);
+
 		zSetSorted[key].Remove((zSetScores[key][member], member));
+		zSetScores[key].Remove(member);
 		return BuildInteger(1);
 	}
 	
