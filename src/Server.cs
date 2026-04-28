@@ -204,8 +204,10 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
 			else {
 				// Process the command using the shared handler — discard the response.
 				Queue<string[]> dummyQueue = new();
+				List<string> dummySubscribedChannels = new();
+
 				bool dummyMulti = false;
-				_HandleRequest(ref dummyQueue, ref dummyMulti, cmdArgs, command);
+				_HandleRequest(ref dummyQueue, ref dummySubscribedChannels, ref dummyMulti, cmdArgs, command);
 
 				// Every command received advances the offset
 				replOffset += consumedBytes;
