@@ -516,10 +516,9 @@ string _GetSortedSetRange(string[] args)
 		if (start < 0) start = 0;
 		if (end >= count) end = count - 1;
 		if (start > end || start >= count) {
-			return BuildRespArray("");
+			return BuildRespArrayRaw(Enumerable.Empty<string>());
 		}
 		var rangeItems = sortedSet.Skip(start).Take(end - start + 1);
-
 		return BuildRespArrayRaw(rangeItems.Select(item => BuildBulkString(item.member)));
 	}
 }
