@@ -233,7 +233,8 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
 
                 bool dummyMulti = false;
                 bool dummySubscribeMode = false;
-                _HandleRequest(ref dummyQueue, ref dummySubscribeMode, ref dummyMulti, cmdArgs, command, null);
+                bool dummyIsAuthenticated = false;
+                _HandleRequest(ref dummyQueue, ref dummySubscribeMode, ref dummyMulti, cmdArgs, command, null, ref dummyIsAuthenticated);
 
                 // Every command received advances the offset
                 replOffset += consumedBytes;
@@ -444,7 +445,7 @@ void HandleClient(Socket client)
         }
 
         // Route command to the appropriate handler
-        string response = _HandleRequest(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, args, command, client);
+        string response = _HandleRequest(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, args, command, client, ref isAuthenticated);
 
         Console.WriteLine($"Response: {response}");
         client.Send(Encoding.UTF8.GetBytes(response));
@@ -482,7 +483,7 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
         if (commandQueue.Count == 0)
             return "*0\r\n";
 
-        return _RunQueuedCommands(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, client);
+        return _RunQueuedCommands(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, client, ref );
     }
     else
     {
@@ -490,7 +491,7 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
     }
 }
 
-string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref bool isSubscribeModeActive, ref bool isMultiCommandActive, Socket client)
+string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref bool isSubscribeModeActive, ref bool isMultiCommandActive, Socket client,ref bool isAuthenticated)
 {
     // Execute every queued command and collect their individual responses
     List<string> responses = new List<string>();
@@ -500,14 +501,14 @@ string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref bool isSubscribe
         string queuedCommand = queuedArgs[2];
         Console.Write(queuedCommand);
         Console.WriteLine(" with args: " + string.Join(", ", queuedArgs.Skip(3)));
-        responses.Add(_HandleRequest(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, queuedArgs, queuedCommand, client));
+        responses.Add(_HandleRequest(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, queuedArgs, queuedCommand, client, ref isAuthenticated));
     }
     return BuildRespArrayRaw(responses);
 }
 
 // ─── Command dispatcher ──────────────────────────────────────────────────────
 
-string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeModeActive, ref bool isMultiCommandActive, string[] args, string command, Socket client)
+string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeModeActive, ref bool isMultiCommandActive, string[] args, string command, Socket client, ref bool isAuthenticated)
 {
     string allowedSubscribeCommands = "SUBSCRIBE|PSUBSCRIBE|UNSUBSCRIBE|PUNSUBSCRIBE|PING|QUIT";
 
@@ -560,13 +561,13 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
         "GEODIST" => _GeoDist(args),
         "GEOSEARCH" => _GeoSearch(args),
         "ACL" => _HandleAcl(args),
-        "AUTH" => _HandleAuth(args),
+        "AUTH" => _HandleAuth(args, ref isAuthenticated),
         _ => BuildError("unknown command")
     };
     return response;
 }
 
-string _HandleAuth(string[] args)
+string _HandleAuth(string[] args, ref bool isAuthenticated)
 {
     string username = args[4];
     string currentPassword = args[6];
@@ -578,9 +579,11 @@ string _HandleAuth(string[] args)
     if(currentPassword != password)
     {
         return BuildWrongPassError(" invalid username-password pair or user is disabled.");
+        isAuthenticated = false;
     }
     else
     {
+        isAuthenticated = true;
         return BuildSimpleString("OK");
     }
     
