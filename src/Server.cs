@@ -560,7 +560,7 @@ string _HandleAcl(string[] args)
         IEnumerable<string> BuildGetUserResponse()
         {
             yield return BuildBulkString("flags");
-            yield return BuildRespArray();
+            yield return BuildRespArray("nopass");
         }
         return BuildRespArrayRaw(BuildGetUserResponse());
         //return BuildRespArrayRaw(new[] {
