@@ -506,7 +506,7 @@ string _GetSortedSetRange(string[] args)
 
 	lock (lockObj) {
 		if (!zSetSorted.ContainsKey(key)) {
-			return BuildInteger(0);
+			return BuildRespArrayRaw(Enumerable.Empty<string>());
 		}
 		var sortedSet = zSetSorted[key].ToList();
 		int count = sortedSet.Count;
