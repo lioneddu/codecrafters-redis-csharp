@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading.Channels;
 
 Console.WriteLine("Logs from your program will appear here!");
 Console.WriteLine("Starting server...");
@@ -556,7 +557,12 @@ string _HandleAcl(string[] args)
 
     if(command == "GETUSER")
     {
-        return BuildRespArray("flags", "");
+        IEnumerable<string> BuildGetUserResponse()
+        {
+            yield return BuildBulkString("flags");
+            yield return BuildNullArray();
+        }
+        return BuildRespArrayRaw(BuildGetUserResponse());
         //return BuildRespArrayRaw(new[] {
         //    BuildBulkString("default"), // username
         //    BuildBulkString("on"),      // enabled
