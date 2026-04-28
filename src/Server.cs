@@ -508,7 +508,25 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 }
 string _GeoDist(string[] args)
 {
-    
+    string key = args[4];
+	string member1 = args[6];
+	string member2 = args[8];
+
+	if(!zSetScores.ContainsKey(key) ||
+	   !zSetScores[key].ContainsKey(member1) ||
+	   !zSetScores[key].ContainsKey(member2)) {
+		return BuildNullBulkString();
+	}
+
+	var pos1 = _DecodeGeohash(zSetScores[key][member1]);
+	var pos2 = _DecodeGeohash(zSetScores[key][member2]);
+
+	if (pos1 == null || pos2 == null) {
+		return BuildNullBulkString();
+	}
+
+	double distance = Haversine.calculate(pos1.Value.latitude, pos1.Value.longitude, pos2.Value.latitude, pos2.Value.longitude);
+	return BuildBulkString(distance.ToString("R", CultureInfo.InvariantCulture));
 }
 
 string _GetGeoPos(string[] args)

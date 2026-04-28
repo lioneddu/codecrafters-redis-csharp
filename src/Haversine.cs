@@ -2,7 +2,7 @@ public static class Haversine
 {
     public static double calculate(double lat1, double lon1, double lat2, double lon2)
     {
-        var R = 6372.8; // In kilometers
+        var R = 6372797.560856; // In meters - redis value
         var dLat = toRadians(lat2 - lat1);
         var dLon = toRadians(lon2 - lon1);
         lat1 = toRadians(lat1);
