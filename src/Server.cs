@@ -473,7 +473,7 @@ void HandleClient(Socket client)
 
 // ─── Transaction helpers ────────────────────────────────────────────────────
 
-string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue, ref bool isSubscribeModeActive, Socket client)
+string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue, ref bool isSubscribeModeActive, Socket client, ref bool isAuthenticated)
 {
     if (isMultiCommandActive)
     {
@@ -483,7 +483,7 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
         if (commandQueue.Count == 0)
             return "*0\r\n";
 
-        return _RunQueuedCommands(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, client, ref );
+        return _RunQueuedCommands(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, client, ref isAuthenticated);
     }
     else
     {
@@ -539,7 +539,7 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
         "XREAD" => _ReadStream(args),
         "INCR" => _IncrValue(args, ref commandQueue, ref isMultiCommandActive),
         "MULTI" => _MultiCommand(args, ref isMultiCommandActive),
-        "EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue, ref isSubscribeModeActive, client),
+        "EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue, ref isSubscribeModeActive, client, ref isAuthenticated),
         "DISCARD" => _DiscardTransaction(ref commandQueue, ref isMultiCommandActive),
         "INFO" => _GetInfo(args),
         "REPLCONF" => BuildSimpleString("OK"),         // REPLCONF is sent by replicas during handshake — always acknowledge
