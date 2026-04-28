@@ -66,6 +66,12 @@ Dictionary<Socket, int> replicaOffsets = new();
 
 Dictionary<string, List<Socket>> channelSubscribers = new();
 
+// member -> score (for ZSCORE lookups)
+Dictionary<string, Dictionary<string, double>> zSetScores = new();
+
+// sorted list of (score, member) pairs per key
+Dictionary<string, SortedSet<(double score, string member)>> zSetSorted = new(); // sorted set mantains ordering by score, then member lexicographically
+
 object lockObj = new object();
 
 if (role == "slave") {
@@ -484,9 +490,28 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 		"SUBSCRIBE" => _Subscribe(args, ref isSubscribeModeActive, client),
 		"UNSUBSCRIBE" => _Unsubscribe(args, ref isSubscribeModeActive, client),
 		"PUBLISH" => _Publish(args),
+		"ZADD" => _AddSortedSet(args),
 		_ => BuildError("unknown command")
 	};
 	return response;
+}
+
+string _AddSortedSet(string[] args)
+{
+	string key = args[4];
+	string member = args[6];
+	double score = double.Parse(args[8]);
+
+	if (!zSetScores.ContainsKey(key))
+	{
+		zSetScores[key] = new Dictionary<string, double>();
+		zSetSorted[key] = new SortedSet<(double score, string member)>();
+	}
+
+	zSetScores[key][member] = score;
+	zSetSorted[key].Add((score, member));
+
+	return BuildInteger(1);
 }
 
 string _Unsubscribe(string[] args, ref bool isSubscribeModeActive, Socket client)
