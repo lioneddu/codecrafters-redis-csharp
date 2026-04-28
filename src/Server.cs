@@ -554,6 +554,17 @@ string _HandleAcl(string[] args)
         return BuildBulkString("default");
     }
 
+    if(command == "GETUSER")
+    {
+        return BuildRespArray("flags", "");
+        //return BuildRespArrayRaw(new[] {
+        //    BuildBulkString("default"), // username
+        //    BuildBulkString("on"),      // enabled
+        //    BuildBulkString("allkeys"), // key patterns
+        //    BuildBulkString("allcommands"), // command categories
+        //    BuildBulkString(""),       // passwords (empty since Redis 7.0)
+        //});
+    }
     return BuildError("ACL command not fully implemented in this mock server");
 }
 
