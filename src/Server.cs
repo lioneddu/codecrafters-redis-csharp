@@ -64,6 +64,8 @@ Dictionary<string, SemaphoreSlim> streamSignals = new();
 // Replica state: maps each connected replica socket to its last acknowledged offset
 Dictionary<Socket, int> replicaOffsets = new();
 
+Dictionary<string, List<Socket>> channelSubscribers = new();
+
 object lockObj = new object();
 
 if (role == "slave") {
@@ -208,7 +210,7 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
 
 				bool dummyMulti = false;
 				bool dummySubscribeMode = false;
-				_HandleRequest(ref dummyQueue, ref dummySubscribedChannels, ref dummySubscribeMode, ref dummyMulti, cmdArgs, command);
+				_HandleRequest(ref dummyQueue, ref dummySubscribedChannels, ref dummySubscribeMode, ref dummyMulti, cmdArgs, command, null);
 
 				// Every command received advances the offset
 				replOffset += consumedBytes;
@@ -386,7 +388,7 @@ void HandleClient(Socket client)
 		}
 
 		// Route command to the appropriate handler
-		string response = _HandleRequest(ref commandQueue,ref subscribedChannels, ref isSubscribeModeActive, ref isMultiCommandActive ,args, command);
+		string response = _HandleRequest(ref commandQueue,ref subscribedChannels, ref isSubscribeModeActive, ref isMultiCommandActive ,args, command, client);
 
 		Console.WriteLine($"Response: {response}");
 		client.Send(Encoding.UTF8.GetBytes(response));
@@ -412,7 +414,7 @@ void HandleClient(Socket client)
 
 // ─── Transaction helpers ────────────────────────────────────────────────────
 
-string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isSubscribeModeActive)
+string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isSubscribeModeActive, Socket client)
 {
 	if (isMultiCommandActive) {
 		isMultiCommandActive = false;
@@ -421,14 +423,14 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
 		if (commandQueue.Count == 0)
 			return "*0\r\n";
 
-		return _RunQueuedCommands(ref commandQueue, ref subscribedChannels, ref isSubscribeModeActive, ref isMultiCommandActive);
+		return _RunQueuedCommands(ref commandQueue, ref subscribedChannels, ref isSubscribeModeActive, ref isMultiCommandActive, client);
 	}
 	else {
 		return BuildError("EXEC without MULTI");
 	}
 }
 
-string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isSubscribeModeActive, ref bool isMultiCommandActive)
+string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isSubscribeModeActive, ref bool isMultiCommandActive, Socket client)
 {
 	// Execute every queued command and collect their individual responses
 	List<string> responses = new List<string>();
@@ -437,14 +439,14 @@ string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref List<string> sub
 		string queuedCommand = queuedArgs[2];
 		Console.Write(queuedCommand);
 		Console.WriteLine(" with args: " + string.Join(", ", queuedArgs.Skip(3)));
-		responses.Add(_HandleRequest(ref commandQueue, ref subscribedChannels, ref isSubscribeModeActive, ref isMultiCommandActive, queuedArgs, queuedCommand));
+		responses.Add(_HandleRequest(ref commandQueue, ref subscribedChannels, ref isSubscribeModeActive, ref isMultiCommandActive, queuedArgs, queuedCommand, client));
 	}
 	return BuildRespArrayRaw(responses);
 }
 
 // ─── Command dispatcher ──────────────────────────────────────────────────────
 
-string _HandleRequest(ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isSubscribeModeActive, ref bool isMultiCommandActive, string[] args, string command)
+string _HandleRequest(ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isSubscribeModeActive, ref bool isMultiCommandActive, string[] args, string command, Socket client)
 {
 	string allowedSubscribeCommands = "SUBSCRIBE|PSUBSCRIBE|UNSUBSCRIBE|PUNSUBSCRIBE|PING|QUIT";
 
@@ -473,7 +475,7 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref List<string> subscri
 		"XREAD" => _ReadStream(args),
 		"INCR" => _IncrValue(args, ref commandQueue, ref isMultiCommandActive),
 		"MULTI" => _MultiCommand(args, ref isMultiCommandActive),
-		"EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue, ref subscribedChannels, ref isSubscribeModeActive),
+		"EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue, ref subscribedChannels, ref isSubscribeModeActive, client),
 		"DISCARD" => _DiscardTransaction(ref commandQueue, ref isMultiCommandActive),
 		"INFO" => _GetInfo(args),
 		"REPLCONF" => BuildSimpleString("OK"),         // REPLCONF is sent by replicas during handshake — always acknowledge
@@ -481,20 +483,45 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref List<string> subscri
 		"WAIT" => _HandleWait(args),                      // WAIT is sent by replicas after processing each command — reply with 0 replicas acknowledged for simplicity    
 		"CONFIG" => _HandleConfigRequest(args),
 		"KEYS" => _FindKeys(args),	
-		"SUBSCRIBE" => _Subscribe(args, ref subscribedChannels, ref isSubscribeModeActive),
+		"SUBSCRIBE" => _Subscribe(args, ref subscribedChannels, ref isSubscribeModeActive, client),
+		"PUBLISH" => _Publish(args),
 		_ => BuildError("unknown command")
 	};
 	return response;
 }
 
-string _Subscribe(string[] args, ref List<string> subscribedChannels, ref bool isSubscribeModeActive)
+string _Publish(string[] args)
+{
+	string channel = args[4];
+	string message = args[6];
+
+	if(!channelSubscribers.ContainsKey(channel))
+		return BuildInteger(0);
+
+	foreach (Socket client in channelSubscribers[channel])
+	{
+		// Send the message to each subscriber
+		
+	}
+
+	return BuildInteger(channelSubscribers[channel].Count);
+}
+
+string _Subscribe(string[] args, ref List<string> subscribedChannels, ref bool isSubscribeModeActive, Socket client) // Socket is a reference type - non need of ref keyword
 {
 	string channel = args[4];
 	isSubscribeModeActive = true;
-	if (!subscribedChannels.Contains(channel)) {
+	if (client != null && !subscribedChannels.Contains(channel)) { 
 		subscribedChannels.Add(channel);
+
+		lock (lockObj) {
+			if (!channelSubscribers.ContainsKey(channel))
+				channelSubscribers[channel] = new List<Socket>();
+
+			channelSubscribers[channel].Add(client);
+		}
 	}
-	
+
 	IEnumerable<string> BuildSubscribeResponse(int channelsCount)
 	{
 		yield return BuildBulkString("subscribe");
