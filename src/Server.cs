@@ -274,6 +274,10 @@ string BuildSimpleString(string value) => $"+{value}\r\n";
 // Encodes an error reply: -ERR <message>\r\n
 string BuildError(string message) => $"-ERR {message}\r\n";
 
+// Encodes an error reply: -WRONGPASS <message>\r\n
+string BuildWrongPassError(string message) => $"-WRONGPASS {message}\r\n";
+
+
 // Encodes a RESP array from an arbitrary number of string parts.
 // Each part is encoded as a bulk string inside the array.
 // Used both for building server responses and for client-side commands (handshake).
@@ -561,7 +565,7 @@ string _HandleAuth(string[] args)
 
     if(currentPassword != password)
     {
-        return BuildError("WRONGPASS invalid username-password pair or user is disabled.");
+        return BuildWrongPassError(" invalid username-password pair or user is disabled.");
     }
     else
     {
