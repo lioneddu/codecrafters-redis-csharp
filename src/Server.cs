@@ -504,10 +504,11 @@ string _AddSortedSet(string[] args)
 
 	if (!zSetScores.ContainsKey(key))
 	{
+		Console.WriteLine("Initializing new sorted set for key: " + key);
 		zSetScores[key] = new Dictionary<string, double>();
 		zSetSorted[key] = new SortedSet<(double score, string member)>();
 	}
-
+	Console.WriteLine("Adding/updating member '" + member + "' with score " + score + " to sorted set '" + key + "'");
 	zSetScores[key][member] = score;
 	zSetSorted[key].Add((score, member));
 
