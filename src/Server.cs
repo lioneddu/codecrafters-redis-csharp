@@ -207,7 +207,8 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
 				List<string> dummySubscribedChannels = new();
 
 				bool dummyMulti = false;
-				_HandleRequest(ref dummyQueue, ref dummySubscribedChannels, ref dummyMulti, cmdArgs, command);
+				bool dummySubscribeMode = false;
+				_HandleRequest(ref dummyQueue, ref dummySubscribedChannels, ref dummySubscribeMode, ref dummyMulti, cmdArgs, command);
 
 				// Every command received advances the offset
 				replOffset += consumedBytes;
@@ -385,7 +386,7 @@ void HandleClient(Socket client)
 		}
 
 		// Route command to the appropriate handler
-		string response = _HandleRequest(ref commandQueue,ref subscribedChannels, ref isMultiCommandActive, ref isSubscribeModeActive args, command);
+		string response = _HandleRequest(ref commandQueue,ref subscribedChannels, ref isSubscribeModeActive, ref isMultiCommandActive ,args, command);
 
 		Console.WriteLine($"Response: {response}");
 		client.Send(Encoding.UTF8.GetBytes(response));
@@ -411,7 +412,7 @@ void HandleClient(Socket client)
 
 // ─── Transaction helpers ────────────────────────────────────────────────────
 
-string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue, ref List<string> subscribedChannels)
+string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isSubscribeModeActive)
 {
 	if (isMultiCommandActive) {
 		isMultiCommandActive = false;
@@ -420,14 +421,14 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
 		if (commandQueue.Count == 0)
 			return "*0\r\n";
 
-		return _RunQueuedCommands(ref commandQueue, ref subscribedChannels, ref isMultiCommandActive);
+		return _RunQueuedCommands(ref commandQueue, ref subscribedChannels, ref isSubscribeModeActive, ref isMultiCommandActive);
 	}
 	else {
 		return BuildError("EXEC without MULTI");
 	}
 }
 
-string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isMultiCommandActive)
+string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref List<string> subscribedChannels, ref bool isSubscribeModeActive, ref bool isMultiCommandActive)
 {
 	// Execute every queued command and collect their individual responses
 	List<string> responses = new List<string>();
@@ -436,7 +437,7 @@ string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref List<string> sub
 		string queuedCommand = queuedArgs[2];
 		Console.Write(queuedCommand);
 		Console.WriteLine(" with args: " + string.Join(", ", queuedArgs.Skip(3)));
-		responses.Add(_HandleRequest(ref commandQueue, ref subscribedChannels, ref isMultiCommandActive, queuedArgs, queuedCommand));
+		responses.Add(_HandleRequest(ref commandQueue, ref subscribedChannels, ref isSubscribeModeActive, ref isMultiCommandActive, queuedArgs, queuedCommand));
 	}
 	return BuildRespArrayRaw(responses);
 }
@@ -472,7 +473,7 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref List<string> subscri
 		"XREAD" => _ReadStream(args),
 		"INCR" => _IncrValue(args, ref commandQueue, ref isMultiCommandActive),
 		"MULTI" => _MultiCommand(args, ref isMultiCommandActive),
-		"EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue, ref subscribedChannels),
+		"EXEC" => _ExecCommand(args, ref isMultiCommandActive, ref commandQueue, ref subscribedChannels, ref isSubscribeModeActive),
 		"DISCARD" => _DiscardTransaction(ref commandQueue, ref isMultiCommandActive),
 		"INFO" => _GetInfo(args),
 		"REPLCONF" => BuildSimpleString("OK"),         // REPLCONF is sent by replicas during handshake — always acknowledge
