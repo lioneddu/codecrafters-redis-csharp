@@ -498,21 +498,30 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 
 string _AddSortedSet(string[] args)
 {
-	string key = args[4];
-	double score = double.Parse(args[6]);
-	string member = args[8];
+	lock (lockObj) {
+		string key = args[4];
+		double score = double.Parse(args[6], CultureInfo.InvariantCulture);
+		string member = args[8];
 
-	if (!zSetScores.ContainsKey(key))
-	{
-		Console.WriteLine("Initializing new sorted set for key: " + key);
-		zSetScores[key] = new Dictionary<string, double>();
-		zSetSorted[key] = new SortedSet<(double score, string member)>();
+		if (!zSetScores.ContainsKey(key)) {
+			Console.WriteLine("Initializing new sorted set for key: " + key);
+			zSetScores[key] = new Dictionary<string, double>();
+			zSetSorted[key] = new SortedSet<(double score, string member)>();
+		}
+		bool isNewMember = !zSetScores[key].ContainsKey(member);
+
+		Console.WriteLine("Adding/updating member '" + member + "' with score " + score + " to sorted set '" + key + "'");
+
+		if (!isNewMember) {
+			double oldScore = zSetScores[key][member];
+			zSetSorted[key].Remove((oldScore, member));
+		}
+
+		zSetScores[key][member] = score;
+		zSetSorted[key].Add((score, member));
+
+		return isNewMember ? BuildInteger(1) : BuildInteger(0);
 	}
-	Console.WriteLine("Adding/updating member '" + member + "' with score " + score + " to sorted set '" + key + "'");
-	zSetScores[key][member] = score;
-	zSetSorted[key].Add((score, member));
-
-	return BuildInteger(1);
 }
 
 string _Unsubscribe(string[] args, ref bool isSubscribeModeActive, Socket client)
