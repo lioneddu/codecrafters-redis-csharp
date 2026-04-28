@@ -483,7 +483,7 @@ string _Subscribe(string[] args, ref List<string> subscribedChannels)
 	string channel = args[4];
 	subscribedChannels.Add(channel);
 	
-	return BuildRespArray("subscribe", channel, BuildInteger(subscribedChannels.Count));
+	return BuildRespArray("subscribe", channel) + BuildInteger(subscribedChannels.Count);
 }
 
 void LoadRdbFile(string filePath)
