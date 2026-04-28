@@ -502,10 +502,62 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
 		"GEOADD" => _AddGeo(args),
 		"GEOPOS" => _GetGeoPos(args),
         "GEODIST" => _GeoDist(args),
-		_ => BuildError("unknown command")
+        "GEOSEARCH" => _GeoSearch(args),
+
+        _ => BuildError("unknown command")
 	};
 	return response;
 }
+
+string _GeoSearch(string[] args)
+{
+	string key = args[4];
+    if (!zSetScores.ContainsKey(key))
+    {
+        return BuildRespArrayRaw(Enumerable.Empty<string>());
+    }
+
+    if (args.Length < 10 || !args[6].Equals("FROMLONLAT", StringComparison.OrdinalIgnoreCase))
+	{
+		return BuildError("Only GEOSEARCH with FROMLONLAT is supported in this implementation");
+	}
+
+	double longitude = double.Parse(args[8], CultureInfo.InvariantCulture);
+	double latitude = double.Parse(args[10], CultureInfo.InvariantCulture);
+
+	if (longitude < -180 || longitude > 180 || latitude < -85.05112878 || latitude > 85.05112878)
+	{
+		return BuildError($"invalid longitude,latitude pair {longitude},{latitude}");
+	}
+
+	if(args.Length < 14 || !args[12].Equals("BYRADIUS", StringComparison.OrdinalIgnoreCase))
+	{
+		return BuildError("Only GEOSEARCH with BYRADIUS is supported in this implementation");
+	}
+
+	double radius = double.Parse(args[14], CultureInfo.InvariantCulture);
+	string unit = args[16].ToUpper();
+
+	List<string> results = new List<string>();
+	foreach (var member in zSetScores[key].Keys) {
+		var pos = _DecodeGeohash(zSetScores[key][member]);
+		if (pos == null) continue;
+		double distance = Haversine.calculate(latitude, longitude, pos.Value.latitude, pos.Value.longitude);
+		double distanceInUnit = unit switch {
+			"M" => distance,
+			"KM" => distance / 1000,
+			"MI" => distance / 1609.344,
+			"FT" => distance * 3.28084,
+			_ => double.MaxValue
+		};
+		if (distanceInUnit <= radius) {
+			results.Add(member);
+        }
+    }
+
+	return BuildRespArray(results.ToArray());
+}
+
 string _GeoDist(string[] args)
 {
     string key = args[4];
