@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Channels;
 
@@ -16,6 +17,7 @@ string rdbFilename = string.Empty;
 // How many bytes of write commands the master has propagated so far
 int masterReplOffset = 0;
 string role = "master";
+string password = string.Empty; 
 if (args != null && args.Length > 0)
 {
     if (args[0] == "--dir")
@@ -560,9 +562,9 @@ string _HandleAcl(string[] args)
         IEnumerable<string> BuildGetUserResponse()
         {
             yield return BuildBulkString("flags");
-            yield return BuildRespArray("nopass");
+            yield return string.IsNullOrEmpty(password) ? BuildRespArray( "nopass") : BuildRespArray();
             yield return BuildBulkString("passwords");
-            yield return BuildRespArray();
+            yield return string.IsNullOrEmpty(password) ? BuildRespArray() : BuildRespArray(password);
         }
         return BuildRespArrayRaw(BuildGetUserResponse());
         //return BuildRespArrayRaw(new[] {
@@ -572,6 +574,29 @@ string _HandleAcl(string[] args)
         //    BuildBulkString("allcommands"), // command categories
         //    BuildBulkString(""),       // passwords (empty since Redis 7.0)
         //});
+    }
+
+    if(command == "SETUSER")
+    {
+        string username = args[6];
+        if (args.Length > 6 && args[8].Equals("ON", StringComparison.OrdinalIgnoreCase))
+        {
+            password = string.Empty;
+            return BuildSimpleString("OK");
+        }
+        else if (args.Length > 6 && args[8].Equals("OFF", StringComparison.OrdinalIgnoreCase))
+        {
+            password = "disabled";
+            return BuildSimpleString("OK");
+        }
+        else if (args.Length > 6 && args[8].StartsWith(">", StringComparison.OrdinalIgnoreCase))
+        {
+
+            var inputBytes = Encoding.UTF8.GetBytes(args[8].Replace(">", ""));
+            var inputHash = SHA256.HashData(inputBytes);
+            password = Convert.ToHexString(inputHash);
+            return BuildSimpleString("OK");
+        }
     }
     return BuildError("ACL command not fully implemented in this mock server");
 }
