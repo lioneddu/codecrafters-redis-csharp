@@ -8,76 +8,72 @@ Console.WriteLine("Logs from your program will appear here!");
 Console.WriteLine("Starting server...");
 TcpListener server;
 
+// Valori di default
 string masterHost = string.Empty;
 string masterPort = string.Empty;
-string masterReplid = string.Empty;
+string masterReplid = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
 string rdbDirPath = "/app";
 string rdbFilename = string.Empty;
 string appendonly = "no";
-string appenddirname ="appendonlydir";
+string appenddirname = "appendonlydir";
 string appendfilename = "appendonly.aof";
 string appendfsync = "everysec";
-// How many bytes of write commands the master has propagated so far
 int masterReplOffset = 0;
 string role = "master";
 string password = string.Empty;
-if (args != null && args.Length > 0)
+int listeningPort = 6379;
+
+if (args != null)
 {
-    if (args[0] == "--dir")
+    for (int i = 0; i < args.Length; i++)
     {
-        rdbDirPath = args[1];
-    }
+        // Controlliamo che esista un valore dopo la flag (i + 1 < args.Length)
+        switch (args[i].ToLower())
+        {
+            case "--dir":
+                if (i + 1 < args.Length) rdbDirPath = args[++i];
+                break;
 
-    if (args.Length > 2 && args[2] == "--dbfilename")
-    {
-        rdbFilename = args[3];
-    }
+            case "--dbfilename":
+                if (i + 1 < args.Length) rdbFilename = args[++i];
+                break;
 
-    if (args.Length > 4 && args[4] == "--appendonly")
-    {
-        appendonly = args[5];
-    }
+            case "--appendonly":
+                if (i + 1 < args.Length) appendonly = args[++i];
+                break;
 
-    if (args.Length > 6 && args[6] == "--appenddirname")
-    {
-        appenddirname = args[7];
-    }
+            case "--port":
+                if (i + 1 < args.Length && int.TryParse(args[++i], out int p))
+                    listeningPort = p;
+                break;
 
-    if (args.Length > 8 && args[8] == "--appendfilename")
-    {
-        appendfilename = args[9];
-    }
+            case "--replicaof":
+                if (i + 1 < args.Length)
+                {
+                    // Redis spesso passa host e porta come due argomenti separati o "host port"
+                    var parts = args[++i].Split(' ');
+                    if (parts.Length == 2)
+                    {
+                        masterHost = parts[0];
+                        masterPort = parts[1];
+                    }
+                    else if (i + 1 < args.Length) // Caso "host" "port" come argomenti distinti
+                    {
+                        masterHost = parts[0];
+                        masterPort = args[++i];
+                    }
+                    role = "slave";
+                }
+                break;
 
-    if (args.Length > 10 && args[10] == "--appendfsync")
-    {
-        appendfsync = args[11];
-    }
-
-    if (args[0] == "--port" && int.TryParse(args[1], out int port))
-    {
-        server = new TcpListener(IPAddress.Any, port);
-        Console.WriteLine($"Specified port: {port}");
-    }
-    else
-    {
-        server = new TcpListener(IPAddress.Any, 6379);
-        Console.WriteLine("Using default port: 6379");
-    }
-
-    if (args.Length > 2 && args[2] == "--replicaof")
-    {
-        masterHost = args[3].Split(" ")[0];
-        masterPort = args[3].Split(" ")[1];
-        role = "slave";
+                // Aggiungi qui gli altri casi (appendfilename, appendfsync, ecc.)
+        }
     }
 }
-else
-{
-    server = new TcpListener(IPAddress.Any, 6379);
-    masterReplid = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
-    masterReplOffset = 0;
-    Console.WriteLine("Using default port: 6379");
-}
+
+// Inizializzazione Server dopo il parsing
+server = new TcpListener(IPAddress.Any, listeningPort);
+Console.WriteLine($"Server started on port: {listeningPort} as {role}");
 
 
 
