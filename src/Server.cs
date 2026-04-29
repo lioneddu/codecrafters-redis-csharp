@@ -1954,46 +1954,43 @@ string _GetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[
 // SET: stores a value with optional EX (seconds) or PX (milliseconds) expiry
 string _SetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue, Socket client)
 {
-    lock (lockObj)
-    {
-        try
-        {
-            // Queue the command if inside a MULTI block
-            if (isMultiCommandActive)
-            {
-                commandQueue.Enqueue(args);
-                return BuildSimpleString("QUEUED");
-            }
+	string result;
+	lock (lockObj) {
+		try {
+			if (isMultiCommandActive) {
+				commandQueue.Enqueue(args);
+				return BuildSimpleString("QUEUED");
+			}
 
-            if (args.Length > 8 && args[8].ToUpper() is "EX" or "PX")
-            {
-                int delay = int.Parse(args[10]);
-                delay = args[8].ToUpper() is "EX" ? delay * 1000 : delay;
-                store[args[4]] = (args[6], DateTime.Now.AddMilliseconds(delay));
-            }
-            else
-            {
-                var currentClientWatchedKeys = watchedKeys.ContainsKey(client) ? watchedKeys[client] : new List<string>();
-                Console.WriteLine("Current client is watching keys: " + string.Join(", ", currentClientWatchedKeys));
-                
-                // modified keys should be marked as dirty if they are being watched by a client different from the current one
-                if (watchedKeysState.ContainsKey(args[4]) // -> key is watched
-                    && !currentClientWatchedKeys.Contains(args[4])) { // -> current client is not watching the key
-                    watchedKeysState[args[4]] = true;
-                    Console.WriteLine($"Key '{args[4]}' is now dirty due to modification by another client");
+			if (args.Length > 8 && args[8].ToUpper() is "EX" or "PX") {
+				int delay = int.Parse(args[10]);
+				delay = args[8].ToUpper() is "EX" ? delay * 1000 : delay;
+				store[args[4]] = (args[6], DateTime.Now.AddMilliseconds(delay));
+			}
+			else {
+				var currentClientWatchedKeys = watchedKeys.ContainsKey(client) ? watchedKeys[client] : new List<string>();
+				Console.WriteLine("Current client is watching keys: " + string.Join(", ", currentClientWatchedKeys));
+
+				// modified keys should be marked as dirty if they are being watched by a client different from the current one
+				if (watchedKeysState.ContainsKey(args[4]) // -> key is watched
+					&& !currentClientWatchedKeys.Contains(args[4])) { // -> current client is not watching the key
+					watchedKeysState[args[4]] = true;
+					Console.WriteLine($"Key '{args[4]}' is now dirty due to modification by another client");
 				}
 
-                store[args[4]] = (args[6], DateTime.MaxValue);
-            }
-        }
-        catch { Console.WriteLine("Error setting value"); }
+				store[args[4]] = (args[6], DateTime.MaxValue);
+			}
+			result = BuildSimpleString("OK");
+		}
+		catch (Exception ex) {
+			Console.WriteLine("Error setting value: " + ex.Message);
+			return BuildError("internal error");
+		}
+	}
 
-        // Propagate the write to all connected replicas outside the lock
-        // to avoid holding lockObj while doing network I/O
-        _PropagateToReplicas(args);
-
-        return BuildSimpleString("OK");
-    }
+	if (role == "master")
+		_PropagateToReplicas(args);
+	return result;
 }
 
 // ─── LPOP ────────────────────────────────────────────────────────────────────
