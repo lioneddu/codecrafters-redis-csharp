@@ -23,57 +23,78 @@ string role = "master";
 string password = string.Empty;
 int listeningPort = 6379;
 
-if (args != null)
+if (args != null && args.Length > 0)
 {
     for (int i = 0; i < args.Length; i++)
     {
-        // Controlliamo che esista un valore dopo la flag (i + 1 < args.Length)
-        switch (args[i].ToLower())
+        string currentArg = args[i].ToLower();
+
+        bool hasNext = i + 1 < args.Length;
+
+        switch (currentArg)
         {
             case "--dir":
-                if (i + 1 < args.Length) rdbDirPath = args[++i];
+                if (hasNext) rdbDirPath = args[++i];
                 break;
 
             case "--dbfilename":
-                if (i + 1 < args.Length) rdbFilename = args[++i];
+                if (hasNext) rdbFilename = args[++i];
                 break;
 
             case "--appendonly":
-                if (i + 1 < args.Length) appendonly = args[++i];
+                if (hasNext) appendonly = args[++i];
+                break;
+
+            case "--appenddirname":
+                if (hasNext) appenddirname = args[++i];
+                break;
+
+            case "--appendfilename":
+                if (hasNext) appendfilename = args[++i];
+                break;
+
+            case "--appendfsync":
+                if (hasNext) appendfsync = args[++i];
                 break;
 
             case "--port":
-                if (i + 1 < args.Length && int.TryParse(args[++i], out int p))
+                if (hasNext && int.TryParse(args[++i], out int p))
+                {
                     listeningPort = p;
+                }
                 break;
 
             case "--replicaof":
-                if (i + 1 < args.Length)
+                if (hasNext)
                 {
-                    // Redis spesso passa host e porta come due argomenti separati o "host port"
-                    var parts = args[++i].Split(' ');
+                    string nextVal = args[++i];
+                    var parts = nextVal.Split(' ');
+
                     if (parts.Length == 2)
                     {
+                        // Caso: --replicaof "127.0.0.1 6379"
                         masterHost = parts[0];
                         masterPort = parts[1];
                     }
-                    else if (i + 1 < args.Length) // Caso "host" "port" come argomenti distinti
+                    else if (i + 1 < args.Length)
                     {
-                        masterHost = parts[0];
+                        // Caso: --replicaof 127.0.0.1 6379 (due argomenti distinti)
+                        masterHost = nextVal;
                         masterPort = args[++i];
                     }
                     role = "slave";
                 }
                 break;
-
-                // Aggiungi qui gli altri casi (appendfilename, appendfsync, ecc.)
         }
     }
 }
 
-// Inizializzazione Server dopo il parsing
-server = new TcpListener(IPAddress.Any, listeningPort);
-Console.WriteLine($"Server started on port: {listeningPort} as {role}");
+// Inizializzazione finale basata sui parametri estratti
+ server = new TcpListener(IPAddress.Any, listeningPort);
+Console.WriteLine($"[INFO] Role: {role}");
+Console.WriteLine($"[INFO] Port: {listeningPort}");
+if (role == "slave")
+    Console.WriteLine($"[INFO] Master: {masterHost}:{masterPort}");
 
 
 
