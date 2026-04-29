@@ -82,6 +82,8 @@ Dictionary<string, Dictionary<string, double>> zSetScores = new();
 // sorted list of (score, member) pairs per key
 Dictionary<string, SortedSet<(double score, string member)>> zSetSorted = new(); // sorted set mantains ordering by score, then member lexicographically
 
+Dictionary<Socket, string> watchedKeys = new();
+
 object lockObj = new object();
 
 if (role == "slave")
@@ -562,18 +564,21 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
         "GEOSEARCH" => _GeoSearch(args),
         "ACL" => _HandleAcl(args),
         "AUTH" => _HandleAuth(args, ref isAuthenticated),
-		"WATCH" => _HandleWatch(args),
+		"WATCH" => _HandleWatch(args, ref isMultiCommandActive, client),
         _ => BuildError("unknown command")
     };
     return response;
 }
 
-string _HandleWatch(string[] args)
+string _HandleWatch(string[] args, ref bool isMultiCommandActive, Socket client)
 {
-    List<string> keys = new();
+    if (isMultiCommandActive) {
+        return BuildError("WATCH inside MULTI is not allowed");
+	}
+
     for(int i = 4; i < args.Length; i += 2)
     {
-        keys.Add(args[i]);
+        watchedKeys[client] = args[i];
 	}
 
 	return BuildSimpleString("OK");
