@@ -562,9 +562,21 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
         "GEOSEARCH" => _GeoSearch(args),
         "ACL" => _HandleAcl(args),
         "AUTH" => _HandleAuth(args, ref isAuthenticated),
+		"WATCH" => _HandleWatch(args),
         _ => BuildError("unknown command")
     };
     return response;
+}
+
+string _HandleWatch(string[] args)
+{
+    List<string> keys = new();
+    for(int i = 4; i < args.Length; i += 2)
+    {
+        keys.Add(args[i]);
+	}
+
+	return BuildSimpleString("OK");
 }
 
 string _HandleAuth(string[] args, ref bool isAuthenticated)
