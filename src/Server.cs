@@ -1378,6 +1378,8 @@ string _DiscardTransaction(ref Queue<string[]> commandQueue, ref bool isMultiCom
     {
         isMultiCommandActive = false;
         commandQueue.Clear();
+        watchedKeys.Clear();
+        watchedKeysState.Clear();
         return BuildSimpleString("OK");
     }
     else
