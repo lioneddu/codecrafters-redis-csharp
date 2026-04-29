@@ -82,7 +82,11 @@ Dictionary<string, Dictionary<string, double>> zSetScores = new();
 // sorted list of (score, member) pairs per key
 Dictionary<string, SortedSet<(double score, string member)>> zSetSorted = new(); // sorted set mantains ordering by score, then member lexicographically
 
-Dictionary<Socket, string> watchedKeys = new();
+// Dict of watched keys per client socket
+Dictionary<Socket, List<string>> watchedKeys = new();
+
+// current state of watched keys (whether they were modified since the WATCH command)
+Dictionary<string, bool> watchedKeysState = new();
 
 object lockObj = new object();
 
@@ -485,7 +489,25 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
         if (commandQueue.Count == 0)
             return "*0\r\n";
 
-        return _RunQueuedCommands(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, client, ref isAuthenticated);
+        if(watchedKeys.ContainsKey(client))
+        {
+            foreach(string key in watchedKeys[client])
+            {
+                if (watchedKeysState.ContainsKey(key) && watchedKeysState[key])
+                {
+                    // If any watched key was modified, discard the transaction and return null
+                    commandQueue.Clear();
+                    watchedKeys.Clear();
+                    watchedKeysState.Clear();
+                    return BuildNullArray();
+                }
+            }
+        }
+		
+        watchedKeys.Clear();
+		watchedKeysState.Clear();
+
+		return _RunQueuedCommands(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, client, ref isAuthenticated);
     }
     else
     {
@@ -524,7 +546,7 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
         "PING" => isSubscribeModeActive ? BuildRespArray("pong", "") : BuildSimpleString("PONG"),
         "ECHO" => BuildBulkString(args[4]),
         "GET" => _GetValue(args, ref isMultiCommandActive, ref commandQueue),
-        "SET" => _SetValue(args, ref isMultiCommandActive, ref commandQueue),
+        "SET" => _SetValue(args, ref isMultiCommandActive, ref commandQueue, client),
         "RPUSH" => _PushValue(args),
         "LPUSH" => _PushHeadValue(args),
         "LRANGE" => _GetRange(args),
@@ -578,7 +600,12 @@ string _HandleWatch(string[] args, ref bool isMultiCommandActive, Socket client)
 
     for(int i = 4; i < args.Length; i += 2)
     {
-        watchedKeys[client] = args[i];
+        if (!watchedKeys.ContainsKey(client))
+        {
+            watchedKeys[client] = new List<string>();
+        }
+        watchedKeys[client].Add(args[i]);
+        watchedKeysState[args[i]] = false;
 	}
 
 	return BuildSimpleString("OK");
@@ -1925,7 +1952,7 @@ string _GetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[
 }
 
 // SET: stores a value with optional EX (seconds) or PX (milliseconds) expiry
-string _SetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue)
+string _SetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue, Socket client)
 {
     lock (lockObj)
     {
@@ -1946,6 +1973,12 @@ string _SetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[
             }
             else
             {
+                var currentClientWatchedKeys = watchedKeys.ContainsKey(client) ? watchedKeys[client] : new List<string>();
+				// modified keys should be marked as dirty if they are being watched by a client different from the current one
+				if (watchedKeysState.ContainsKey(args[4]) // -> key is watched
+                    && !currentClientWatchedKeys.Contains(args[4])) // -> current client is not watching the key
+                    watchedKeysState[args[4]] = true;
+
                 store[args[4]] = (args[6], DateTime.MaxValue);
             }
         }
