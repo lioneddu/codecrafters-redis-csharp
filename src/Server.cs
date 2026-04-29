@@ -1298,6 +1298,8 @@ string _HandleConfigRequest(string[] args)
                 return BuildRespArray("dbfilename", rdbFilename);
             case "appendonly":
                 return BuildRespArray("appendonly", "no");
+            case "appenddirname":
+                return BuildRespArray("appenddirname", "appendonlydir");
             case "appendfilename":
                 return BuildRespArray("appendfilename", "appendonly.aof");
             case "appendfsync":
