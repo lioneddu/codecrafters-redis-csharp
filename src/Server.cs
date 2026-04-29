@@ -88,7 +88,11 @@ if (args != null && args.Length > 0)
         }
     }
 }
-
+if(appendonly == "yes")
+{
+    Console.WriteLine($"[INFO] Append-only mode enabled. AOF file: {rdbDirPath}/{appenddirname}, fsync policy: {appendfsync}");
+    Directory.CreateDirectory($"{rdbDirPath}/{appenddirname}");
+}
 // Inizializzazione finale basata sui parametri estratti
  server = new TcpListener(IPAddress.Any, listeningPort);
 Console.WriteLine($"[INFO] Role: {role}");
