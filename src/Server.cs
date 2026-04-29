@@ -587,9 +587,18 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
         "ACL" => _HandleAcl(args),
         "AUTH" => _HandleAuth(args, ref isAuthenticated),
 		"WATCH" => _HandleWatch(args, ref isMultiCommandActive, client),
+        "UNWATCH" => _HandleUnwatch(),
         _ => BuildError("unknown command")
     };
     return response;
+}
+
+string _HandleUnwatch()
+{
+    watchedKeys.Clear();
+    watchedKeysState.Clear();
+
+    return BuildSimpleString("OK");
 }
 
 string _HandleWatch(string[] args, ref bool isMultiCommandActive, Socket client)
