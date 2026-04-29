@@ -240,7 +240,7 @@ async Task _ConnectToMaster(string masterHost, string masterPort)
                 bool dummyMulti = false;
                 bool dummySubscribeMode = false;
                 bool dummyIsAuthenticated = false;
-                _HandleRequest(ref dummyQueue, ref dummySubscribeMode, ref dummyMulti, cmdArgs, command, null, ref dummyIsAuthenticated);
+                _HandleRequest(ref dummyQueue, ref dummySubscribeMode, ref dummyMulti, cmdArgs, command, tcpClient.Client, ref dummyIsAuthenticated);
 
                 // Every command received advances the offset
                 replOffset += consumedBytes;
@@ -1968,7 +1968,7 @@ string _SetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[
 				store[args[4]] = (args[6], DateTime.Now.AddMilliseconds(delay));
 			}
 			else {
-				var currentClientWatchedKeys = watchedKeys.ContainsKey(client) ? watchedKeys[client] : new List<string>();
+				var currentClientWatchedKeys = (client is not null && watchedKeys.ContainsKey(client)) ? watchedKeys[client] : new List<string>();
 				Console.WriteLine("Current client is watching keys: " + string.Join(", ", currentClientWatchedKeys));
 
 				// modified keys should be marked as dirty if they are being watched by a client different from the current one
