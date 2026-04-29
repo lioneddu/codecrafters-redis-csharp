@@ -11,7 +11,7 @@ TcpListener server;
 string masterHost = string.Empty;
 string masterPort = string.Empty;
 string masterReplid = string.Empty;
-string rdbDirPath = string.Empty;
+string rdbDirPath = "/app";
 string rdbFilename = string.Empty;
 // How many bytes of write commands the master has propagated so far
 int masterReplOffset = 0;
