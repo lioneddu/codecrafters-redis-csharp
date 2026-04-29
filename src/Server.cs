@@ -13,6 +13,10 @@ string masterPort = string.Empty;
 string masterReplid = string.Empty;
 string rdbDirPath = "/app";
 string rdbFilename = string.Empty;
+string appendonly = "no";
+string appenddirname ="appendonlydir";
+string appendfilename = "appendonly.aof";
+string appendfsync = "everysec";
 // How many bytes of write commands the master has propagated so far
 int masterReplOffset = 0;
 string role = "master";
@@ -1297,13 +1301,13 @@ string _HandleConfigRequest(string[] args)
             case "dbfilename":
                 return BuildRespArray("dbfilename", rdbFilename);
             case "appendonly":
-                return BuildRespArray("appendonly", "no");
+                return BuildRespArray("appendonly", appendonly);
             case "appenddirname":
-                return BuildRespArray("appenddirname", "appendonlydir");
+                return BuildRespArray("appenddirname", appenddirname);
             case "appendfilename":
-                return BuildRespArray("appendfilename", "appendonly.aof");
+                return BuildRespArray("appendfilename", appendfilename);
             case "appendfsync":
-                return BuildRespArray("appendfsync", "everysec");
+                return BuildRespArray("appendfsync", appendfsync);
             default:
                 return BuildRespArray(args[6], ""); // Return empty string for unknown keys
         }
