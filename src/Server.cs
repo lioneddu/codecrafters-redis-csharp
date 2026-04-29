@@ -1974,10 +1974,14 @@ string _SetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[
             else
             {
                 var currentClientWatchedKeys = watchedKeys.ContainsKey(client) ? watchedKeys[client] : new List<string>();
-				// modified keys should be marked as dirty if they are being watched by a client different from the current one
-				if (watchedKeysState.ContainsKey(args[4]) // -> key is watched
-                    && !currentClientWatchedKeys.Contains(args[4])) // -> current client is not watching the key
+                Console.WriteLine("Current client is watching keys: " + string.Join(", ", currentClientWatchedKeys));
+                
+                // modified keys should be marked as dirty if they are being watched by a client different from the current one
+                if (watchedKeysState.ContainsKey(args[4]) // -> key is watched
+                    && !currentClientWatchedKeys.Contains(args[4])) { // -> current client is not watching the key
                     watchedKeysState[args[4]] = true;
+                    Console.WriteLine($"Key '{args[4]}' is now dirty due to modification by another client");
+				}
 
                 store[args[4]] = (args[6], DateTime.MaxValue);
             }
