@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
-using System.Threading.Channels;
 
 Console.WriteLine("Logs from your program will appear here!");
 Console.WriteLine("Starting server...");
@@ -17,7 +16,7 @@ string rdbFilename = string.Empty;
 // How many bytes of write commands the master has propagated so far
 int masterReplOffset = 0;
 string role = "master";
-string password = string.Empty; 
+string password = string.Empty;
 if (args != null && args.Length > 0)
 {
     if (args[0] == "--dir")
@@ -422,7 +421,7 @@ void HandleClient(Socket client)
 
         string command = args[2];
 
-        if(!isAuthenticated && command.ToUpper() != "AUTH")
+        if (!isAuthenticated && command.ToUpper() != "AUTH")
         {
             string error = BuildNoAuthError("Authentication required.");
             Console.WriteLine($"Response: {error}");
@@ -489,9 +488,9 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
         if (commandQueue.Count == 0)
             return "*0\r\n";
 
-        if(watchedKeys.ContainsKey(client))
+        if (watchedKeys.ContainsKey(client))
         {
-            foreach(string key in watchedKeys[client])
+            foreach (string key in watchedKeys[client])
             {
                 if (watchedKeysState.ContainsKey(key) && watchedKeysState[key])
                 {
@@ -503,11 +502,11 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
                 }
             }
         }
-		
-        watchedKeys.Clear();
-		watchedKeysState.Clear();
 
-		return _RunQueuedCommands(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, client, ref isAuthenticated);
+        watchedKeys.Clear();
+        watchedKeysState.Clear();
+
+        return _RunQueuedCommands(ref commandQueue, ref isSubscribeModeActive, ref isMultiCommandActive, client, ref isAuthenticated);
     }
     else
     {
@@ -515,7 +514,7 @@ string _ExecCommand(string[] args, ref bool isMultiCommandActive, ref Queue<stri
     }
 }
 
-string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref bool isSubscribeModeActive, ref bool isMultiCommandActive, Socket client,ref bool isAuthenticated)
+string _RunQueuedCommands(ref Queue<string[]> commandQueue, ref bool isSubscribeModeActive, ref bool isMultiCommandActive, Socket client, ref bool isAuthenticated)
 {
     // Execute every queued command and collect their individual responses
     List<string> responses = new List<string>();
@@ -586,7 +585,7 @@ string _HandleRequest(ref Queue<string[]> commandQueue, ref bool isSubscribeMode
         "GEOSEARCH" => _GeoSearch(args),
         "ACL" => _HandleAcl(args),
         "AUTH" => _HandleAuth(args, ref isAuthenticated),
-		"WATCH" => _HandleWatch(args, ref isMultiCommandActive, client),
+        "WATCH" => _HandleWatch(args, ref isMultiCommandActive, client),
         "UNWATCH" => _HandleUnwatch(),
         _ => BuildError("unknown command")
     };
@@ -603,11 +602,12 @@ string _HandleUnwatch()
 
 string _HandleWatch(string[] args, ref bool isMultiCommandActive, Socket client)
 {
-    if (isMultiCommandActive) {
+    if (isMultiCommandActive)
+    {
         return BuildError("WATCH inside MULTI is not allowed");
-	}
+    }
 
-    for(int i = 4; i < args.Length; i += 2)
+    for (int i = 4; i < args.Length; i += 2)
     {
         if (!watchedKeys.ContainsKey(client))
         {
@@ -615,9 +615,9 @@ string _HandleWatch(string[] args, ref bool isMultiCommandActive, Socket client)
         }
         watchedKeys[client].Add(args[i]);
         watchedKeysState[args[i]] = false;
-	}
+    }
 
-	return BuildSimpleString("OK");
+    return BuildSimpleString("OK");
 }
 
 string _HandleAuth(string[] args, ref bool isAuthenticated)
@@ -629,7 +629,7 @@ string _HandleAuth(string[] args, ref bool isAuthenticated)
     var inputHash = SHA256.HashData(inputBytes);
     currentPassword = Convert.ToHexString(inputHash).ToLowerInvariant();
 
-    if(currentPassword != password)
+    if (currentPassword != password)
     {
         return BuildWrongPassError(" invalid username-password pair or user is disabled.");
         isAuthenticated = false;
@@ -639,7 +639,7 @@ string _HandleAuth(string[] args, ref bool isAuthenticated)
         isAuthenticated = true;
         return BuildSimpleString("OK");
     }
-    
+
 }
 
 string _HandleAcl(string[] args)
@@ -650,12 +650,12 @@ string _HandleAcl(string[] args)
         return BuildBulkString("default");
     }
 
-    if(command == "GETUSER")
+    if (command == "GETUSER")
     {
         IEnumerable<string> BuildGetUserResponse()
         {
             yield return BuildBulkString("flags");
-            yield return string.IsNullOrEmpty(password) ? BuildRespArray( "nopass") : BuildRespArray();
+            yield return string.IsNullOrEmpty(password) ? BuildRespArray("nopass") : BuildRespArray();
             yield return BuildBulkString("passwords");
             yield return string.IsNullOrEmpty(password) ? BuildRespArray() : BuildRespArray(password);
         }
@@ -669,7 +669,7 @@ string _HandleAcl(string[] args)
         //});
     }
 
-    if(command == "SETUSER")
+    if (command == "SETUSER")
     {
         string username = args[6];
         if (args.Length > 6 && args[8].Equals("ON", StringComparison.OrdinalIgnoreCase))
@@ -1296,6 +1296,12 @@ string _HandleConfigRequest(string[] args)
                 return BuildRespArray("dir", rdbDirPath);
             case "dbfilename":
                 return BuildRespArray("dbfilename", rdbFilename);
+            case "appendonly":
+                return BuildRespArray("appendonly", "no");
+            case "appendfilename":
+                return BuildRespArray("appendfilename", "appendonly.aof");
+            case "appendfsync":
+                return BuildRespArray("appendfsync", "everysec");
             default:
                 return BuildRespArray(args[6], ""); // Return empty string for unknown keys
         }
@@ -1965,43 +1971,50 @@ string _GetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[
 // SET: stores a value with optional EX (seconds) or PX (milliseconds) expiry
 string _SetValue(string[] args, ref bool isMultiCommandActive, ref Queue<string[]> commandQueue, Socket client)
 {
-	string result;
-	lock (lockObj) {
-		try {
-			if (isMultiCommandActive) {
-				commandQueue.Enqueue(args);
-				return BuildSimpleString("QUEUED");
-			}
+    string result;
+    lock (lockObj)
+    {
+        try
+        {
+            if (isMultiCommandActive)
+            {
+                commandQueue.Enqueue(args);
+                return BuildSimpleString("QUEUED");
+            }
 
-			if (args.Length > 8 && args[8].ToUpper() is "EX" or "PX") {
-				int delay = int.Parse(args[10]);
-				delay = args[8].ToUpper() is "EX" ? delay * 1000 : delay;
-				store[args[4]] = (args[6], DateTime.Now.AddMilliseconds(delay));
-			}
-			else {
-				var currentClientWatchedKeys = (client is not null && watchedKeys.ContainsKey(client)) ? watchedKeys[client] : new List<string>();
-				Console.WriteLine("Current client is watching keys: " + string.Join(", ", currentClientWatchedKeys));
+            if (args.Length > 8 && args[8].ToUpper() is "EX" or "PX")
+            {
+                int delay = int.Parse(args[10]);
+                delay = args[8].ToUpper() is "EX" ? delay * 1000 : delay;
+                store[args[4]] = (args[6], DateTime.Now.AddMilliseconds(delay));
+            }
+            else
+            {
+                var currentClientWatchedKeys = (client is not null && watchedKeys.ContainsKey(client)) ? watchedKeys[client] : new List<string>();
+                Console.WriteLine("Current client is watching keys: " + string.Join(", ", currentClientWatchedKeys));
 
-				// modified keys should be marked as dirty if they are being watched by a client different from the current one
-				if (watchedKeysState.ContainsKey(args[4]) // -> key is watched
-					&& !currentClientWatchedKeys.Contains(args[4])) { // -> current client is not watching the key
-					watchedKeysState[args[4]] = true;
-					Console.WriteLine($"Key '{args[4]}' is now dirty due to modification by another client");
-				}
+                // modified keys should be marked as dirty if they are being watched by a client different from the current one
+                if (watchedKeysState.ContainsKey(args[4]) // -> key is watched
+                    && !currentClientWatchedKeys.Contains(args[4]))
+                { // -> current client is not watching the key
+                    watchedKeysState[args[4]] = true;
+                    Console.WriteLine($"Key '{args[4]}' is now dirty due to modification by another client");
+                }
 
-				store[args[4]] = (args[6], DateTime.MaxValue);
-			}
-			result = BuildSimpleString("OK");
-		}
-		catch (Exception ex) {
-			Console.WriteLine("Error setting value: " + ex.Message);
-			return BuildError("internal error");
-		}
-	}
+                store[args[4]] = (args[6], DateTime.MaxValue);
+            }
+            result = BuildSimpleString("OK");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error setting value: " + ex.Message);
+            return BuildError("internal error");
+        }
+    }
 
-	if (role == "master")
-		_PropagateToReplicas(args);
-	return result;
+    if (role == "master")
+        _PropagateToReplicas(args);
+    return result;
 }
 
 // ─── LPOP ────────────────────────────────────────────────────────────────────
