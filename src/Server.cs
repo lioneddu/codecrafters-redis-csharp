@@ -33,6 +33,26 @@ if (args != null && args.Length > 0)
         rdbFilename = args[3];
     }
 
+    if (args.Length > 4 && args[4] == "--appendonly")
+    {
+        appendonly = args[5];
+    }
+
+    if (args.Length > 6 && args[6] == "--appenddirname")
+    {
+        appenddirname = args[7];
+    }
+
+    if (args.Length > 8 && args[8] == "--appendfilename")
+    {
+        appendfilename = args[9];
+    }
+
+    if (args.Length > 10 && args[10] == "--appendfsync")
+    {
+        appendfsync = args[11];
+    }
+
     if (args[0] == "--port" && int.TryParse(args[1], out int port))
     {
         server = new TcpListener(IPAddress.Any, port);
