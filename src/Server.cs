@@ -460,27 +460,29 @@ void HandleClient(Socket client)
         int bytesRead = client.Receive(buffer);
         if (bytesRead == 0) break; // Client disconnected
 
-		//Write the raw request to the console for debugging and append to AOF if enabled
+
 		string request = Encoding.UTF8.GetString(buffer, 0, bytesRead);
         Console.WriteLine($"Request: {request}");
-        if (appendfsync.Equals("always", StringComparison.OrdinalIgnoreCase) || (appendfsync.Equals("everysec", StringComparison.OrdinalIgnoreCase) && new Random().NextDouble() < 0.1)) {
-            Console.WriteLine("Appending to aof file");
-            string manifestContent = File.ReadAllText(rdbDirPath + "/" + appenddirname + "/" + appendfilename + ".manifest");
-            //string newManifestContent = manifestContent.Replace("seq 1", "seq 2");
-            //string newManifestContent = manifestContent.Replace("file " + appendfilename + ".1.incr.aof", "file " + appendfilename + ".2.incr.aof");
-            string firstLine = manifestContent.Split("\n")[0];
-            Console.WriteLine($"First line of manifest: {firstLine}");
-			string trimmedAofFilePath = firstLine.Substring(firstLine.IndexOf("file ") + 5).Trim().Split(' ')[0];
-            Console.WriteLine($"Trimmed AOF file path from manifest: {trimmedAofFilePath}");
-			File.AppendAllText(rdbDirPath + "/" + appenddirname + "/" + trimmedAofFilePath, request, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        }
 
 		string[] args = [..request.Split("\r\n",
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
         string command = args[2];
 
-        if (!isAuthenticated && command.ToUpper() != "AUTH")
+		//Write the raw request to AOF if enabled
+		if (command.Equals("SET") && appendfsync.Equals("always", StringComparison.OrdinalIgnoreCase) || (appendfsync.Equals("everysec", StringComparison.OrdinalIgnoreCase) && new Random().NextDouble() < 0.1)) {
+			Console.WriteLine("Appending to aof file");
+			string manifestContent = File.ReadAllText(rdbDirPath + "/" + appenddirname + "/" + appendfilename + ".manifest");
+			//string newManifestContent = manifestContent.Replace("seq 1", "seq 2");
+			//string newManifestContent = manifestContent.Replace("file " + appendfilename + ".1.incr.aof", "file " + appendfilename + ".2.incr.aof");
+			string firstLine = manifestContent.Split("\n")[0];
+			Console.WriteLine($"First line of manifest: {firstLine}");
+			string trimmedAofFilePath = firstLine.Substring(firstLine.IndexOf("file ") + 5).Trim().Split(' ')[0];
+			Console.WriteLine($"Trimmed AOF file path from manifest: {trimmedAofFilePath}");
+			File.AppendAllText(rdbDirPath + "/" + appenddirname + "/" + trimmedAofFilePath, request, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+		}
+
+		if (!isAuthenticated && command.ToUpper() != "AUTH")
         {
             string error = BuildNoAuthError("Authentication required.");
             Console.WriteLine($"Response: {error}");
