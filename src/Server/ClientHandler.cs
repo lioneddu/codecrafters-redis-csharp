@@ -25,6 +25,8 @@ public class ClientState
 
 // Owns the receive loop for one connected client socket.
 // Reads raw bytes, delegates to CommandDispatcher, and sends the response back.
+// Owns the receive loop for one connected client socket.
+// Reads raw bytes, delegates to CommandDispatcher, and sends the response back.
 public class ClientHandler
 {
     private readonly Socket _client;
@@ -53,8 +55,9 @@ public class ClientHandler
         byte[] buffer = new byte[1024];
         ClientState state = new ClientState
         {
-            // Clients are pre-authenticated when no password is configured
-            IsAuthenticated = string.IsNullOrEmpty(_config.Password)
+            // Use dispatcher.HasPassword (not _config.Password) because the password
+            // may have been set at runtime via ACL SETUSER after the server started.
+            IsAuthenticated = !_dispatcher.HasPassword
         };
 
         while (true)
@@ -82,8 +85,10 @@ public class ClientHandler
             // Persist the raw request before handling it
             _persistence.AppendToAof(raw, isWrite);
 
-            // Reject unauthenticated clients (except AUTH itself)
-            if (!state.IsAuthenticated && command != "AUTH")
+            // Re-evaluate authentication on every command: the password may have been
+            // set via ACL SETUSER after this connection was established, so a client
+            // that was pre-authenticated at connect time must be re-checked.
+            if (_dispatcher.HasPassword && !state.IsAuthenticated && command != "AUTH")
             {
                 string err = RespBuilder.NoAuthError("Authentication required.");
                 Console.WriteLine($"[CLIENT] Response: {err.Trim()}");

@@ -11,6 +11,9 @@ namespace codecrafters_redis.src.Commands
     // Routes incoming Redis commands to their handler methods.
     // One instance is shared across all client connections.
     // All mutable state lives in the injected managers; this class is itself stateless.
+    // Routes incoming Redis commands to their handler methods.
+    // One instance is shared across all client connections.
+    // All mutable state lives in the injected managers; this class is itself stateless.
     public class CommandDispatcher
     {
         private readonly ServerConfig _config;
@@ -20,6 +23,11 @@ namespace codecrafters_redis.src.Commands
 
         // Mutable password — can be changed at runtime via ACL SETUSER
         private string _password;
+
+        // Returns true if a password is currently required (i.e. was set via config or ACL SETUSER).
+        // ClientHandler uses this at connection time because _config.Password reflects only the
+        // startup value and is stale after a runtime ACL SETUSER call.
+        public bool HasPassword => !string.IsNullOrEmpty(_password);
 
         public CommandDispatcher(
             ServerConfig config,
