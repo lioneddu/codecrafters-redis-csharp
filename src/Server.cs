@@ -469,9 +469,9 @@ void HandleClient(Socket client)
 
         string command = args[2];
 
-		//Write the raw request to AOF if enabled
-		if (command.Equals("SET") && appendfsync.Equals("always", StringComparison.OrdinalIgnoreCase) || (appendfsync.Equals("everysec", StringComparison.OrdinalIgnoreCase) && new Random().NextDouble() < 0.1)) {
-			Console.WriteLine("Appending to aof file");
+        //Write the raw request to AOF if enabled
+        if (command.Equals("SET") && appendfsync.Equals("always", StringComparison.OrdinalIgnoreCase) || (appendfsync.Equals("everysec", StringComparison.OrdinalIgnoreCase) && new Random().NextDouble() < 0.1)) {
+            Console.WriteLine("Appending to aof file");
             try {
                 string manifestContent = File.ReadAllText(rdbDirPath + "/" + appenddirname + "/" + appendfilename + ".manifest");
                 //string newManifestContent = manifestContent.Replace("seq 1", "seq 2");
@@ -482,11 +482,11 @@ void HandleClient(Socket client)
                 Console.WriteLine($"Trimmed AOF file path from manifest: {trimmedAofFilePath}");
                 File.AppendAllText(rdbDirPath + "/" + appenddirname + "/" + trimmedAofFilePath, request, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error writing to AOF file: {ex.Message}"); 
+            catch (Exception ex) {
+                Console.WriteLine($"Error writing to AOF file: {ex.Message}");
                 Console.WriteLine(ex.ToString());
-			}
+            }
+        }
 
 		if (!isAuthenticated && command.ToUpper() != "AUTH")
         {
