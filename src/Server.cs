@@ -468,9 +468,10 @@ void HandleClient(Socket client)
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
         string command = args[2];
+        bool isWriteCommand = !new[] { "PING", "ECHO", "GET", "TYPE", "INFO", "KEYS", "SUBSCRIBE", "UNSUBSCRIBE", "PUBLISH", "ZRANK", "ZRANGE", "ZCARD", "ZSCORE", "GEOPOS", "GEODIST", "GEOSEARCH", "ACL", "AUTH" }.Contains(command);
 
-        //Write the raw request to AOF if enabled
-        if (appendfsync.Equals("always", StringComparison.OrdinalIgnoreCase) || (appendfsync.Equals("everysec", StringComparison.OrdinalIgnoreCase) && new Random().NextDouble() < 0.1)) {
+		//Write the raw request to AOF if enabled
+		if (isWriteCommand && appendfsync.Equals("always", StringComparison.OrdinalIgnoreCase) || (appendfsync.Equals("everysec", StringComparison.OrdinalIgnoreCase) && new Random().NextDouble() < 0.1)) {
             Console.WriteLine("Appending to aof file");
             try {
                 if (File.Exists(rdbDirPath + "/" + appenddirname + "/" + appendfilename + ".manifest")) {
