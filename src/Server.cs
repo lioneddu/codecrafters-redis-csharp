@@ -208,7 +208,7 @@ if (appendonly == "yes") {
 		//we assume in the first line there is type i file e.g. "file appendonly.aof seq 1 type i"
 		string trimmedAofFilePath = firstLine.Substring(firstLine.IndexOf("file ") + 5).Trim().Split(' ')[0];
 		Console.WriteLine($"Trimmed AOF file path from manifest: {trimmedAofFilePath}");
-		string aofFileText = File.ReadAllText(trimmedAofFilePath);
+		string aofFileText = File.ReadAllText(rdbDirPath + "/" + appenddirname + "/" + trimmedAofFilePath);
 		List<List<string>> parsedAof = ParseResp(aofFileText);
 		Console.WriteLine($"Parsed AOF file with {parsedAof.Count} commands");
 
