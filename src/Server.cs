@@ -88,11 +88,13 @@ if (args != null && args.Length > 0)
         }
     }
 }
-if(appendonly == "yes")
-{
+if (appendonly == "yes") {
     Console.WriteLine($"[INFO] Append-only mode enabled. AOF file: {rdbDirPath}/{appenddirname}, fsync policy: {appendfsync}");
     Directory.CreateDirectory($"{rdbDirPath}/{appenddirname}");
     File.Create($"{rdbDirPath}/{appenddirname}/{appendfilename}.1.incr.aof").Close();
+    File.WriteAllLines($"{rdbDirPath}/{appenddirname}/{appendfilename}.manifest", new[] {
+    $"file {appendfilename}.1.incr.aof seq 1 type i"
+});
 }
 
  server = new TcpListener(IPAddress.Any, listeningPort);
