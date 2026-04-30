@@ -96,33 +96,38 @@ static List<List<string>> ParseResp(string input)
 	int i = 0;
 
 	while (i < input.Length) {
+		var list = new List<string>();
+
+		// *N
 		if (input[i] != '*')
 			throw new Exception("Not valid format");
 
-		i++; // skip '*'
-
+		i++;
 		int count = ReadNumber(input, ref i);
+		list.Add("*" + count);
+
 		ExpectCRLF(input, ref i);
 
-		var command = new List<string>();
-
 		for (int j = 0; j < count; j++) {
+			// $L
 			if (input[i] != '$')
 				throw new Exception("Not valid format");
 
-			i++; // skip '$'
-
+			i++;
 			int len = ReadNumber(input, ref i);
+			list.Add("$" + len);
+
 			ExpectCRLF(input, ref i);
 
+			// valore
 			string value = input.Substring(i, len);
-			command.Add(value);
+			list.Add(value);
 
 			i += len;
 			ExpectCRLF(input, ref i);
 		}
 
-		result.Add(command);
+		result.Add(list);
 	}
 
 	return result;
@@ -132,8 +137,7 @@ static int ReadNumber(string s, ref int i)
 {
 	int start = i;
 	while (s[i] != '\r') i++;
-	int value = int.Parse(s.Substring(start, i - start));
-	return value;
+	return int.Parse(s.Substring(start, i - start));
 }
 
 static void ExpectCRLF(string s, ref int i)
