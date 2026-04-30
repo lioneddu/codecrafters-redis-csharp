@@ -223,7 +223,7 @@ if (appendonly == "yes") {
 			bool dummySubscribeMode = false;
 			bool dummyIsAuthenticated = true; // Assume authenticated for AOF replay
 
-			_HandleRequest(ref list, ref dummySubscribeMode, ref dummyMulti, cmd.ToArray(), cmd[0].ToUpper(), null, ref dummyIsAuthenticated);
+			_HandleRequest(ref list, ref dummySubscribeMode, ref dummyMulti, cmd.ToArray(), cmd[2].ToUpper(), null, ref dummyIsAuthenticated);
 		}
 
 
