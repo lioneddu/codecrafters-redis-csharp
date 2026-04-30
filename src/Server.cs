@@ -465,7 +465,6 @@ void HandleClient(Socket client)
         Console.WriteLine($"Request: {request}");
         if (appendfsync.Equals("always", StringComparison.OrdinalIgnoreCase) || (appendfsync.Equals("everysec", StringComparison.OrdinalIgnoreCase) && new Random().NextDouble() < 0.1)) {
             Console.WriteLine("Appending to aof file");
-            string appendText = request + Environment.NewLine;
             string manifestContent = File.ReadAllText(rdbDirPath + "/" + appenddirname + "/" + appendfilename + ".manifest");
             //string newManifestContent = manifestContent.Replace("seq 1", "seq 2");
             //string newManifestContent = manifestContent.Replace("file " + appendfilename + ".1.incr.aof", "file " + appendfilename + ".2.incr.aof");
@@ -473,7 +472,7 @@ void HandleClient(Socket client)
             Console.WriteLine($"First line of manifest: {firstLine}");
 			string trimmedAofFilePath = firstLine.Substring(firstLine.IndexOf("file ") + 5).Trim().Split(' ')[0];
             Console.WriteLine($"Trimmed AOF file path from manifest: {trimmedAofFilePath}");
-			File.AppendAllText(rdbDirPath + "/" + appenddirname + "/" + trimmedAofFilePath, appendText, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+			File.AppendAllText(rdbDirPath + "/" + appenddirname + "/" + trimmedAofFilePath, request, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         }
 
 		string[] args = [..request.Split("\r\n",
