@@ -473,7 +473,7 @@ void HandleClient(Socket client)
             Console.WriteLine($"First line of manifest: {firstLine}");
 			string trimmedAofFilePath = firstLine.Substring(firstLine.IndexOf("file ") + 5).Trim().Split(' ')[0];
             Console.WriteLine($"Trimmed AOF file path from manifest: {trimmedAofFilePath}");
-			File.AppendAllText(trimmedAofFilePath, appendText, Encoding.UTF8);
+			File.AppendAllText(rdbDirPath + "/" + appenddirname + "/" + trimmedAofFilePath, appendText, Encoding.UTF8);
         }
 
 		string[] args = [..request.Split("\r\n",
