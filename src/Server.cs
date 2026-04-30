@@ -460,10 +460,20 @@ void HandleClient(Socket client)
         int bytesRead = client.Receive(buffer);
         if (bytesRead == 0) break; // Client disconnected
 
-        string request = Encoding.UTF8.GetString(buffer, 0, bytesRead);
+		//Write the raw request to the console for debugging and append to AOF if enabled
+		string request = Encoding.UTF8.GetString(buffer, 0, bytesRead);
         Console.WriteLine($"Request: {request}");
+        if (appendfsync.Equals("always", StringComparison.OrdinalIgnoreCase) || (appendfsync.Equals("everysec", StringComparison.OrdinalIgnoreCase) && new Random().NextDouble() < 0.1)) {
+            string appendText = request + Environment.NewLine;
+            string manifestContent = File.ReadAllText(rdbDirPath + "/" + appenddirname + "/" + appendfilename + ".manifest");
+            //string newManifestContent = manifestContent.Replace("seq 1", "seq 2");
+            //string newManifestContent = manifestContent.Replace("file " + appendfilename + ".1.incr.aof", "file " + appendfilename + ".2.incr.aof");
+            string firstLine = manifestContent.Split("\n")[0];
+            string trimmedAofFilePath = firstLine.Substring(firstLine.IndexOf("file ") + 5).Trim().Split(' ')[0];
+			File.AppendAllText(trimmedAofFilePath, appendText, Encoding.UTF8);
+        }
 
-        string[] args = [..request.Split("\r\n",
+		string[] args = [..request.Split("\r\n",
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
         string command = args[2];
