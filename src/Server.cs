@@ -88,16 +88,63 @@ if (args != null && args.Length > 0)
         }
     }
 }
-if (appendonly == "yes") {
-    Console.WriteLine($"[INFO] Append-only mode enabled. AOF file: {rdbDirPath}/{appenddirname}, fsync policy: {appendfsync}");
-    Directory.CreateDirectory($"{rdbDirPath}/{appenddirname}");
-    File.Create($"{rdbDirPath}/{appenddirname}/{appendfilename}.1.incr.aof").Close();
-    File.WriteAllLines($"{rdbDirPath}/{appenddirname}/{appendfilename}.manifest", new[] {
-    $"file {appendfilename}.1.incr.aof seq 1 type i"
-});
+
+
+static List<List<string>> ParseResp(string input)
+{
+	var result = new List<List<string>>();
+	int i = 0;
+
+	while (i < input.Length) {
+		if (input[i] != '*')
+			throw new Exception("Not valid format");
+
+		i++; // skip '*'
+
+		int count = ReadNumber(input, ref i);
+		ExpectCRLF(input, ref i);
+
+		var command = new List<string>();
+
+		for (int j = 0; j < count; j++) {
+			if (input[i] != '$')
+				throw new Exception("Not valid format");
+
+			i++; // skip '$'
+
+			int len = ReadNumber(input, ref i);
+			ExpectCRLF(input, ref i);
+
+			string value = input.Substring(i, len);
+			command.Add(value);
+
+			i += len;
+			ExpectCRLF(input, ref i);
+		}
+
+		result.Add(command);
+	}
+
+	return result;
 }
 
- server = new TcpListener(IPAddress.Any, listeningPort);
+static int ReadNumber(string s, ref int i)
+{
+	int start = i;
+	while (s[i] != '\r') i++;
+	int value = int.Parse(s.Substring(start, i - start));
+	return value;
+}
+
+static void ExpectCRLF(string s, ref int i)
+{
+	if (s[i] != '\r' || s[i + 1] != '\n')
+		throw new Exception("CRLF atteso");
+
+	i += 2;
+}
+
+server = new TcpListener(IPAddress.Any, listeningPort);
 Console.WriteLine($"[INFO] Role: {role}");
 Console.WriteLine($"[INFO] Port: {listeningPort}");
 if (role == "slave")
@@ -145,6 +192,46 @@ if (!string.IsNullOrEmpty(rdbDirPath) && !string.IsNullOrEmpty(rdbFilename))
 {
 
     LoadRdbFile(rdbDirPath + "/" + rdbFilename);
+
+}
+
+if (appendonly == "yes") {
+	string aofFilePath = $"{rdbDirPath}/{appenddirname}/{appendfilename}.1.incr.aof";
+	Console.WriteLine($"[INFO] Append-only mode enabled. AOF file: {aofFilePath}, fsync policy: {appendfsync}");
+	if (Directory.Exists($"{rdbDirPath}/{appenddirname}")) {
+		// If the append directory already exists, we assume there's an existing AOF file to find inside the manifest file
+		string manifestContent = File.ReadAllText(rdbDirPath + "/" + appenddirname + "/" + appendfilename + ".manifest");
+		//string newManifestContent = manifestContent.Replace("seq 1", "seq 2");
+		//string newManifestContent = manifestContent.Replace("file " + appendfilename + ".1.incr.aof", "file " + appendfilename + ".2.incr.aof");
+		string firstLine = manifestContent.Split("\n")[0];
+		Console.WriteLine($"First line of manifest: {firstLine}");
+		//we assume in the first line there is type i file e.g. "file appendonly.aof seq 1 type i"
+		string trimmedAofFilePath = firstLine.Substring(firstLine.IndexOf("file ") + 5).Trim().Split(' ')[0];
+		Console.WriteLine($"Trimmed AOF file path from manifest: {trimmedAofFilePath}");
+		string aofFileText = File.ReadAllText(trimmedAofFilePath);
+		List<List<string>> parsedAof = ParseResp(aofFileText);
+		Console.WriteLine($"Parsed AOF file with {parsedAof.Count} commands");
+
+		foreach (var cmd in parsedAof) {
+			Console.WriteLine($"Command: {string.Join(", ", cmd)}");
+			Queue<string[]> list = new Queue<string[]>();
+			bool dummyMulti = false;
+			bool dummySubscribeMode = false;
+			bool dummyIsAuthenticated = true; // Assume authenticated for AOF replay
+
+			_HandleRequest(ref list, ref dummySubscribeMode, ref dummyMulti, cmd.ToArray(), cmd[0].ToUpper(), null, ref dummyIsAuthenticated);
+		}
+
+
+	}
+	else {
+		//Create if not existing
+		Directory.CreateDirectory($"{rdbDirPath}/{appenddirname}");
+		File.Create(aofFilePath).Close();
+		File.WriteAllLines($"{rdbDirPath}/{appenddirname}/{appendfilename}.manifest", new[] {
+	$"file {appendfilename}.1.incr.aof seq 1 type i"
+});
+	}
 
 }
 
