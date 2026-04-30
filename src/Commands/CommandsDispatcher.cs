@@ -596,7 +596,7 @@ namespace codecrafters_redis.src.Commands
             var p2 = DecodeGeohash(s2);
             if (p1 == null || p2 == null) return RespBuilder.NullBulkString();
 
-            double dist = Haversine(p1.Value.Lat, p1.Value.Lon, p2.Value.Lat, p2.Value.Lon);
+            double dist = Haversine.calculate(p1.Value.Lat, p1.Value.Lon, p2.Value.Lat, p2.Value.Lon);
             return RespBuilder.BulkString(dist.ToString("R", CultureInfo.InvariantCulture));
         }
 
@@ -623,7 +623,7 @@ namespace codecrafters_redis.src.Commands
                 {
                     var pos = DecodeGeohash(kv.Value);
                     if (pos == null) return false;
-                    double dist = Haversine(lat, lon, pos.Value.Lat, pos.Value.Lon);
+                    double dist = Haversine.calculate(lat, lon, pos.Value.Lat, pos.Value.Lon);
                     double distInUnit = unit switch
                     {
                         "M" => dist,
@@ -694,16 +694,5 @@ namespace codecrafters_redis.src.Commands
             return ((lonMin + lonMax) / 2, (latMin + latMax) / 2);
         }
 
-        // Computes the great-circle distance in metres between two (lat, lon) points.
-        private static double Haversine(double lat1, double lon1, double lat2, double lon2)
-        {
-            const double R = 6_371_000; // Earth radius in metres
-            double dLat = (lat2 - lat1) * Math.PI / 180;
-            double dLon = (lon2 - lon1) * Math.PI / 180;
-            double a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2)
-                     + Math.Cos(lat1 * Math.PI / 180) * Math.Cos(lat2 * Math.PI / 180)
-                     * Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
-            return R * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
-        }
     }
 }
